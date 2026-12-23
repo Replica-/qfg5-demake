@@ -1,0 +1,11 @@
+# built files, logs, test shots and test saves
+/build/
+/dist/
+/tests/live.txt
+__pycache__/
+
+# made from the original games' art, or saved games: not for sharing
+/art/backgrounds/
+/samples/
+/screenshots/
+/save-backup/

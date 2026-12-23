@@ -1,0 +1,130 @@
+# Which Quest for Glory 4 sprite stands in for which Quest for Glory 5 model and animation.
+#
+#   model  animations  view  loops  [options]
+#
+# model       QFG5 model number (10 = the hero). Models not listed stay 3D.
+# animations  one number, a range a-b, or * for everything not listed for that model
+# view        view number ("python tools\sci.py <QFG4 folder> views <out folder>" draws them all)
+# loops       8 loops:  right left front back front-right front-left back-right back-left
+#             4 loops:  right left front back
+#             2 loops:  right left
+#             1 loop:   whichever way the character faces.   7m = loop 7 mirrored
+# options     cels=a-b  use only these frames
+#             walk      frames follow the distance covered; the * line is used while the character stands still.
+#                       The first walk line also serves whenever the character moves in an animation not listed
+#             step=4    sprite pixels covered per frame of a walk (4 fits QFG4's walk, 8 its run)
+#             centre    centre on the model instead of standing at its feet (swimming, floating)
+#             flat      the same, but lying in the water with the head where he is going
+#             clean     without the sparkles around the figure; flat does this too
+#             swim      the hero levitating, seen from behind and lying in the water; view and loop are not used
+#             tilt=25   with swim or flat: the head raised by 25 degrees
+#             up=10     raise by 10 sprite pixels (somebody on a chair)
+#             room=420  only in this room, going before the same line without it
+#             size=80   draw at 80% (the combat sheets are drawn larger than the others)
+
+# --- the hero: moving about ---
+10 *         5   0,1,2,3,4,5,6,7
+10 1023      0   0,1,2,3,4,5,6,7   walk
+10 1044      0   0,1,2,3,4,5,6,7   walk
+10 1022      1   0,1,2,3,4,5,6,7   walk  step=8
+10 1083      1   0,1,2,3,4,5,6,7   walk  step=8
+10 1048-1049 2   0,1,2,3,4,5,6,7   walk
+10 1045      47  0,1,2,3,4,5,6,7
+10 1054-1055 48  0,1,2,3,4,5,6,7
+10 1105-1106 48  0,1,2,3,4,5,6,7
+10 1097      49  0,1,2,3,4,5,6,7
+10 1007-1010 56  0,1
+10 1067      56  0,1
+10 1099      56  0,1
+10 1111      56  0,1
+10 1011      6   0,1
+# swimming: the levitate sprite, arms sweeping out and up
+10 1019      17  0  swim
+10 1059-1061 17  0  swim
+10 1063-1066 17  0  swim
+10 1062      17  0  swim
+10 1062      17  0  swim  tilt=25  room=420    # floating in at Erasmus's house
+10 1102      17  0  swim
+10 1119-1120 17  0  swim
+# diving
+10 1020      35  2,3  centre
+10 1122      35  2,3  centre
+10 1046-1047 7   1
+10 1079-1080 7   1
+10 1094      7   1
+10 1101      7   1
+
+# --- using things ---
+10 1000      11  0,1
+10 1040-1041 4   0,1,2,3
+10 1093      4   0,1,2,3
+10 1024      43  0,1
+10 1121      43  2,3
+10 1025      40  2,3
+10 1042      40  2,3
+10 1035      31  0,1
+10 1039      31  0,1
+10 1043      31  0,1
+10 1053      31  0,1
+10 1085-1086 31  0,1
+10 1095-1096 31  0,1
+10 1098      31  0,1
+10 1118      31  0,1
+10 1123      33  0,1
+10 1071      17  0,1  cels=0-5
+10 1074      17  0,1  cels=0-5
+10 1073      16  0
+10 1112      16  0
+10 1036-1037 53  0,1
+
+# --- magic ---
+10 1026-1033 15  0,1,0,2,0,1,2,3
+10 1034      14  0,1,0,2,0,1,2,3
+10 1082      20  0,1,0,4,0,1,4,5
+
+# --- fighting (sword and shield) ---
+10 1001      43  0,1
+10 1002      43  2,3
+10 1110      43  0,1
+10 1021      22  0,0m   size=85
+10 1012-1013 22  1,1m   size=85
+10 1075      22  1,1m   size=85
+10 1084      22  1,1m   size=85
+10 1087-1088 22  1,1m   size=85
+10 1107-1108 22  1,1m   size=85
+10 1003-1004 22  9,9m   size=85  cels=0-1
+10 1005-1006 22  1,1m   size=85
+10 1016      22  8,8m   size=85
+10 1017      22  7,7m   size=85
+10 1057      22  8,8m   size=85
+10 1058      22  7,7m   size=85
+10 1018      22  11,11m size=85
+10 1056      22  5,5m   size=85
+10 1103-1104 22  5,5m   size=85
+10 1050-1051 22  5,5m   size=85
+10 1052      22  5,5m   size=85
+
+# --- characters who return from the older games ---
+# (a view number "1:30" is view 30 of QFG1 VGA; 2 = the QFG2 VGA remake, 3 = QFG3, plain = QFG4)
+# Rakeesh (QFG3)
+55 *         3:190 0,1,2,4,2,3,4,5  cels=0-0
+# Erasmus (QFG1)
+62 *         1:30  8                cels=0-3
+62 6200-6299 1:31  1m               up=12  room=420    # at home, in his chair
+# Toro (QFG1)
+58 *         1:139 1,1m             cels=0-1  size=125
+# Bruno (QFG1)
+31 *         1:65  0,1,2,3          cels=1-1
+31 3112-3113 1:65  0,1,2,3          walk
+31 3100      1:65  4,4m
+31 3108-3109 1:65  5,5m
+# Ugarte (QFG2)
+47 *         2:189 1m,1,0,2         cels=0-0
+47 4705-4707 2:189 1m,1,0,2         walk
+# Nawar (QFG2)
+49 *         2:203 0
+# Salim (QFG3)
+53 *         3:292 3                cels=5-7
+# Katrina (QFG4)
+34 *         739   0,0m             cels=0-3
+34 3402-3403 742   0,0m             cels=0-8  walk
