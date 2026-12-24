@@ -69,6 +69,8 @@ enum { HERO = 10 };
 
 enum { ROOM = 100000 };  // rules for one room only are kept under animation + room * ROOM
 int g_room;
+DWORD g_cheerFrom;
+enum { CHEERS = 1036, CHEER_LASTS = 3000, CHEER_FRAME = 140 };
 
 static bool parseRule(char* line, int lineNo) {
     char *ctx = 0, *f[4];
@@ -230,6 +232,12 @@ static bool place(void* m, State& s, Placed& p) {
         for (rule = rules->second.begin(); rule != rules->second.end() && !rule->second.walk;) ++rule;
     if (rule == rules->second.end()) rule = rules->second.find(-1);
     if (rule == rules->second.end()) return false;
+    bool cheering = false;
+    if (who == HERO && g_cheerFrom) {  // a won battle: the flourish with the sword, then both arms up
+        auto cheer = rules->second.find(CHEERS);
+        if (moving || now - g_cheerFrom > CHEER_LASTS || cheer == rules->second.end()) g_cheerFrom = 0;
+        else rule = cheer, cheering = true;
+    }
     const Rule& r = rule->second;
 
     // Camera space position of the feet; the matrix is column-major.
@@ -257,7 +265,7 @@ static bool place(void* m, State& s, Placed& p) {
     static const u8 facing[8] = {BACK, BACK_LEFT, LEFT, FRONT_LEFT, FRONT, FRONT_RIGHT, RIGHT, BACK_RIGHT};
     int dir = facing[s.sector];
 
-    p.view = r.swim ? qfg4::swimView() : r.clean ? qfg4::cleanView(r.game, r.view) : qfg4::viewOf(r.game, r.view);
+    p.view = r.swim ? qfg4::swimView(r.tilt) : r.clean ? qfg4::cleanView(r.game, r.view) : qfg4::viewOf(r.game, r.view);
     p.flat = r.flat;
     p.dress = r.dress;
     // Always across the screen, level unless tilted, head to the side he is going; straight up or down keeps the side he
@@ -281,6 +289,7 @@ static bool place(void* m, State& s, Placed& p) {
     else if (r.centre && !ticking)  // afloat: keep the arms going
         frame = now / 150 % cels;
     if (r.swim) frame = now / 170 % cels;  // an even stroke, whatever the game's own clock does
+    if (cheering) frame = (now - g_cheerFrom) / CHEER_FRAME, frame = frame < cels ? frame : 0;
     p.cel = &loop.cels[r.celFrom + frame];
     p.flip = loop.mirror != r.flip[dir];
     if (cfg.trace > 2 && who == HERO)

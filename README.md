@@ -22,7 +22,8 @@ Archers, and monsters with nothing but spells, stay back for as long as anybody 
 the one he picks comes within reach, if there is a way to it in the field. Those there is no way to can only be hit by
 spells; when nobody else is left the fight goes on until he leaves it with Escape, which then always works. The field stands still meanwhile, but those who ran up to him
 fall next to him, out of sight, and lie there already when the field comes back. Winning, dying and running away are handed back
-to the game, which does the loot and the death screen itself.
+to the game, which does the loot and the death screen itself. After a victory the hero holds his sword up high, and
+celebrates in the field for three seconds unless he walks off.
 
 | Key | Action |
 | --- | --- |
@@ -58,7 +59,7 @@ The hero and the monster he fights stand where QFG3 has them. The sky is a paint
 stand out most in the place the fight started in.
 
 Swings, bow shots, cries and blows are QFG5's own sounds; what a blow sounds like depends on the weapon and on what it
-hits (flesh, armour, shield, blade), by the game's own table. The spells sound as in QFG3. The music is
+hits, by the game's own table; a parry rings like steel on steel. The spells sound as in QFG3. The music is
 QFG5's: one of its five combat tunes, and the ending that belongs to it after a victory. The volumes follow the game's
 settings; `Sound=0` in `[battle]` turns the sounds of the battle screen off, not the music.
 
@@ -66,7 +67,8 @@ settings; `Sound=0` in `[battle]` turns the sounds of the battle screen off, not
 
 Touch the top edge of the screen and an icon bar like that of QFG3 and QFG4 drops down: walk, look, use, talk, sneak,
 inventory, spells, hero, options. QFG5 has only two cursors, so walk, use and talk all pick the hand,
-which does whatever fits the thing clicked. The game's own bar at the bottom still works.
+which does whatever fits the thing clicked. Things you put in the game's quick slots
+hang under the bar at the left (a click uses them, as do the keys 1 to 9); the time and the day are at the right.
 The sneak icon opens a choice of Walk, Run and Sneak: how the hero moves after a single click or with the arrow keys, until you choose again.
 A double click makes him run once whatever is chosen; afterwards he goes back to it. The game's sneak key (K) still works
 and changes the choice too. Every start of the game begins with Walk.
@@ -78,16 +80,23 @@ icons press the game's default keys (I, S, C, Esc); they do nothing useful if yo
 
 On a wide monitor every room, and the battle screen, shows more at both sides (856x480 on a 16:9 screen, at most
 1120 wide). Nothing is stretched: the rooms are panoramas and the original 640 columns were a window onto them.
-Panels, texts and the bar at the bottom stay in the middle; menus and films have black sides.
+Panels and texts stay in the middle; menus and films have black sides.
 `Widescreen=0` under `[display]` brings the 4:3 picture back.
+
+The rooms also fill the whole height, without the game's bar at the bottom: only the hero's face and his health,
+stamina and mana stay, over the picture. In the inventory and among the spells the quick slots appear below, to drag things to.
+A room is enlarged by 15% for that, unless it has a higher repainted picture (below).
+`FullHeight=0` under `[display]`, or turning the icon bar off, brings the original bar back.
 
 ## Repainted rooms
 
 A picture in `dist\backgrounds` named after a room's picture number replaces that room's background, in full
 colour. It must have the size of the original (`tools\img.py` writes those; the log names each room's
-number). `Enabled=0` under `[backgrounds]` brings the original rooms back.
-So far: 2000, 2200, 2300 (Silmaria by day), 2800 and 3200 (dark places). `tools\repaint.py` paints them, and
-`tools\keep.py` puts back details that must stay recognisable. Copies are in `art`, with the parts of the Roman
+number), or be higher by as much at the top as at the bottom: 528 rows instead of 400 fill the screen without enlarging. `Enabled=0` under `[backgrounds]` brings the original rooms back.
+All 155 rooms are painted over lightly, in the manner of QFG3's gouache backgrounds, and 528 rows high. `tools\paintrooms.py`
+does that with a local Fooocus: `export` the game's pictures, `extend` them above and below, `paint` them; the top of the file
+says how. Rooms with figures, signs or furniture are painted more gently, so that those stay what they are. 2000, 2200, 2300,
+2800 and 3200 were painted earlier with `tools\repaint.py` and `tools\keep.py`. Copies are in `art`, with the parts of the Roman
 bar (`tools\romanbar.py` generates those, `tools\barsheet.py` assembles them).
 
 ## Choosing sprites
@@ -157,10 +166,11 @@ room to the battle. `QFG5_NOWAY=1` leaves archers out of reach.
 - `src\run.cpp`: double click to run; walking, running or sneaking by default
 - `src\backgrounds.cpp`: repainted rooms
 - `src\qfg4.cpp`: reads QFG1, QFG3 and QFG4 views, pictures and palettes, and QFG2 sprites
-- `src\display.cpp`: DirectDraw replacement, scaling, movies, headless mode
+- `src\display.cpp`: DirectDraw replacement, scaling, wide and full-height picture, movies, headless mode
 - `src\launcher.cpp`: starts the game and loads the DLL
 - `tools\`: `spk.py` (QFG5 archives), `sci.py` (QFG1 VGA, QFG3 and QFG4 sprites), `probe.py`, `watch.py`, `where.py`,
   `peek.py`, `fight.py`, `fakeanim.py`, `disasm.py` (looking inside the running game), `monsters.py`
-  (animation names), `img.py` (QFG5 backdrops), `gra.py` (QFG5 faces and items), `repaint.py` (repaints backdrops with Fooocus)
+  (animation names), `img.py` (QFG5 backdrops), `gra.py` (QFG5 faces and items), `paintrooms.py` (paints all rooms
+  with Fooocus), `repaint.py` (the first five)
 
 `samples\backgrounds` has the first samples of the repainted rooms, in two strengths.

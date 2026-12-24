@@ -123,7 +123,7 @@ static const Cries g_cries[] = {
     {10, 60277, 11, 60703, 1, 0, 0}, {20, 60225, 2, 60317, 1, 0, 0},  {25, 60284, 2, 60287, 1, 0, 0},  // the hero
     {0, 0, 0, 0, 0, 0, 0},
 };
-enum { SWISH = 60015, SWISHES = 4, ARROW_HITS = 60052, ARROW_BLOCKED = 60981, BOW = 60288 };
+enum { SWISH = 60015, SWISHES = 4, ARROW_HITS = 60052, BOW = 60288 };
 enum { SPELL_LANDS = 930, FIRE_CAST = 13, SPELL_CAST = 11 };  // QFG3's
 static const int g_castSound[4] = {11, 942, 13, 943};
 
@@ -146,6 +146,12 @@ static void impact(int weapon, int material) {
         }
     if (row > 16) row = 6;
     playGameSound(((const u16*)0x556178)[(row * 5 + material) * 4 + rnd(4)]);
+}
+
+// A blade or an arrow turned aside. Most of what the table has for shields is a dull thud; these are its bright ones.
+static void clang() {
+    static const int ringing[] = {60001, 60003, 60010, 60008};
+    playGameSound(ringing[rnd(4)]);
 }
 
 static bool onlyFromAfar(const Moves& m) {
@@ -712,7 +718,8 @@ struct Battle {
         if (type != 1) parrying = evading = false;  // shots are a matter of timing, see fly()
         if (parrying && rnd(100) < (shield ? 92 : 75)) {
             note(NOTE_X, NOTE_Y, RGB(160, 220, 255), "Parry");
-            impact(at<int>(f.actor, ACT_WEAPON), shield ? SHIELD : STEEL);
+            clang();
+            if (cfg.trace) logf("battle: parried");
             return;
         }
         if (evading && rnd(100) < 85) {
@@ -768,7 +775,7 @@ struct Battle {
             if (s.stopped ? age > SHOT_FLIES + 350u : age >= SHOT_FLIES) {
                 bool timed = guard >= GUARD_FROM && guard <= GUARD_TO;
                 if (!s.stopped && state == GOING && timed && (move == PARRY || move == EVADE)) {
-                    oneOf(ARROW_BLOCKED, move == PARRY ? 3 : 0);
+                    if (move == PARRY) clang();
                     note(NOTE_X, NOTE_Y, RGB(160, 220, 255), move == EVADE ? "Dodge" : shield ? "Blocked" : "Parry");
                     if (cfg.trace) logf("battle: shot stopped, guard was up %lu ms", guard);
                     if (move == PARRY) {
@@ -973,7 +980,10 @@ struct Battle {
         case FLEE: x -= 110 * t; break;
         case HIT: x -= 10 * sin(t * 3.14159); y += 5 * sin(t * 3.14159); break;
         case FALL: y += 140 * t * t; break;
-        default: y += now / 500 & 1; break;
+        default:
+            if (state == WON) view = sword ? 26 : 27, loop = 1, t = 0.2;  // his sword held up high
+            else y += now / 500 & 1;
+            break;
         }
         const qfg4::View* v = qfg3::view(view);
         if (!v) return;
@@ -1372,7 +1382,7 @@ static void fight(std::vector<Comer>& comers, void* hero) {
             showPicture(picture());
             if (b.state != Battle::GOING) {
                 if (!over) over = b.now;
-                if (b.now - over > (b.state == Battle::FLED ? 0u : 1700u)) break;
+                if (b.now - over > (b.state == Battle::FLED ? 0u : b.state == Battle::WON ? 2300u : 1700u)) break;
             }
         }
         memcpy(scene.data(), picture(), g_w * H * 2);
@@ -1424,6 +1434,7 @@ static void fight(std::vector<Comer>& comers, void* hero) {
         g_after.since = GetTickCount();
         g_after.frames = 0;
         g_after.on = true;
+        if (b.state == Battle::WON) g_cheerFrom = GetTickCount();  // so that he does when the field comes into view
     } else {
         finishFight();
     }
@@ -1431,6 +1442,7 @@ static void fight(std::vector<Comer>& comers, void* hero) {
 
 static void finishFight() {
     g_after.on = false;
+    g_cheerFrom = g_after.state == Battle::WON ? GetTickCount() : 0;
     void* hero = at<void*>(engine(), ENG_HERO);
     void* stats = at<void*>(heroData(), 0x80);
     if (g_after.state == Battle::LOST && hero)
@@ -1465,6 +1477,9 @@ bool battleTick() {
     std::map<void*, DWORD> seen;
     DWORD now = GetTickCount();
     bool begin = false;
+    static DWORD told;
+    bool tell = cfg.trace && now - told > 250;  // for tests: where to find whom
+    if (tell) told = now;
     for (void* m = at<void*>(man, 8); m; m = at<void*>(m, ACT_NEXT)) {
         if (!fit(m) || excluded(at<int>(m, ACT_KIND))) continue;
         bool attacks = at<void*>(m, ACT_TARGET) == (u8*)hero + ACT_CHAR;
@@ -1473,6 +1488,10 @@ bool battleTick() {
         else if (before != g_seen.end() && now - before->second < 5000) seen[m] = before->second;  // they take turns
         bool aware = attacks || seen.count(m) || at<int>(m, ACT_AWARE) & ~1;
         double gap = distance(m, hero);
+        if (tell && !holdsBow(m)) {
+            RECT r = at<RECT>(at<void*>(m, ACT_MODEL), MDL_RECT), v = at<RECT>(engine(), ENG_VIEW);
+            logf("fighter at %ld %ld gap %.0f", (r.left + r.right) / 2 + v.left - sideWidth(), r.bottom + v.top - 8, gap);
+        }
         auto struck = g_struck.find(m);
         if (aware && !holdsBow(m) && (gap <= (cfg.soon ? 60 : cfg.close) || (struck != g_struck.end() && now - struck->second < 1500))) begin = true;
         if (!aware && (at<int>(m, ACT_ALERT) < 4 || gap > HEARS)) continue;
@@ -1514,6 +1533,7 @@ static int __fastcall hookHeroHit(void* self, void*, Attack* a, int cause) {
                 if (!at<int>(m, ACT_SIDE)) g_struck[m] = GetTickCount();
                 return at<int>(at<void*>(self, 0x578), ST_HP);
             }
+    g_cheerFrom = 0;
     return origHeroHit(self, 0, a, cause);
 }
 

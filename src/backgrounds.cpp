@@ -25,6 +25,17 @@ static RenderFn origRender, origRefresh;
 static void* g_pan;                      // the repainted panorama
 static std::vector<u8> g_was, g_painted; // its pixels before and after
 
+// A picture may be higher than the room's own: with rooms as high as the screen the extra rows above and below are
+// seen as well. The game keeps counting rows from 0 to 399; its buffers get room for EXTRA rows before and after those,
+// and the addresses it works with point past the first ones.
+enum { ROWS = 400, EXTRA = 64, ENG_COPY = 0x9C, VIEW_DEPTH = 0x28, VIEW_TINTED = 0x130, VIEW_TINT = 0x118, VIEW_TINTS = 0x148 };
+static const DWORD FOCAL = 0x566568;
+static double g_focal;                   // the game's own focal length, for views 416 high
+static bool g_high;                      // the room being shown has such a picture
+static std::vector<u8> g_first, g_second, g_depth;  // the panorama, the game's working copy of it, the depths
+static void* g_ownCopy;                  // the buffer the game uses for that copy
+static u8* engine() { return *(u8**)0x5665B8; }
+
 static int apart(u16 a, u16 b) {
     return abs((a >> 11) - (b >> 11)) + abs((a >> 6 & 31) - (b >> 6 & 31)) + abs((a & 31) - (b & 31));
 }
@@ -65,8 +76,33 @@ static void* __fastcall hookRender(void* pan, void*) {
     return origRender(pan, 0);
 }
 
+// The rows above and below in the working copy, in the light of the hour.
+static void lightExtra(void* view, void* pan) {
+    static double lit[3];
+    static bool fresh;
+    if (!pan || !g_high) {
+        fresh = false;
+        return;
+    }
+    bool tinted = at<int>(view, VIEW_TINTED) != 0;
+    double now[3] = {1, 1, 1};
+    if (tinted) memcpy(now, (u8*)view + VIEW_TINT, sizeof now);
+    if (fresh && !memcmp(now, lit, sizeof lit)) return;
+    fresh = true;
+    memcpy(lit, now, sizeof lit);
+    int w = at<int>(pan, PAN_WIDTH), h = at<int>(pan, PAN_HEIGHT), pitch = at<int>(pan, PAN_PITCH);
+    const u16* tint = at<u16*>(view, VIEW_TINTS);
+    for (int x = 0; x < w; x++) {
+        const u16* s = (u16*)&g_first[x * pitch];
+        u16* d = (u16*)&g_second[x * pitch];
+        for (int y = 0; y < h + 2 * EXTRA; y++)
+            if (y < EXTRA || y >= h + EXTRA) d[y] = tinted ? tint[s[y]] : s[y];
+    }
+}
+
 static void* __fastcall hookRefresh(void* view, void*) {
     restorePainting(at<void*>(view, VIEW_PANORAMA));
+    lightExtra(view, at<void*>(view, VIEW_PANORAMA));
     return origRefresh(view, 0);
 }
 
@@ -98,15 +134,17 @@ static bool repaint(void* pan, int number) {
     int iw, ih;
     std::vector<DWORD> image;
     if (!loadPicture(path, iw, ih, image)) return false;
-    if (iw != w || ih != h || pitch < h * 2 || !px) {
+    int above = (ih - h) / 2;
+    if (iw != w || ih < h || (ih - h) % 2 || pitch < h * 2 || !px) {
         logf("background %d: does not fit the room (%d x %d, room %d x %d, pitch %d)", number, iw, ih, w, h, pitch);
         return false;
     }
     g_was.assign(px, px + w * pitch);
     // Ordered dither: 16-bit colour alone would show bands in painted skies.
     static const int dither[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
-    for (int y = 0; y < h; y++) {
-        const u8* s = (const u8*)&image[y * w];
+    int extra = g_high ? min((int)EXTRA, above) : 0;
+    for (int y = -extra; y < h + extra; y++) {
+        const u8* s = (const u8*)&image[(y + above) * w];
         for (int x = 0; x < w; x++, s += 4) {
             int t = dither[y & 3][x & 3];
             int r = min(255, s[2] + t / 2), g = min(255, s[1] + t / 4), b = min(255, s[0] + t / 2);
@@ -118,10 +156,96 @@ static bool repaint(void* pan, int number) {
     return true;
 }
 
+// The width of this room's picture if it has at least the rows that a view as high as the screen shows, or 0.
+static int highPicture(int number) {
+    char path[MAX_PATH];
+    sprintf_s(path, "%s\\%d.png", g_folder, number);
+    FILE* f;
+    if (fopen_s(&f, path, "rb")) return 0;
+    u8 b[24] = {0};
+    fread(b, 1, sizeof b, f);
+    fclose(f);
+    int iw = b[18] << 8 | b[19], ih = b[22] << 8 | b[23];
+    return ih >= ROWS * 480 / 416 + 2 && ih % 2 == 0 ? iw : 0;
+}
+
+typedef void*(__fastcall* PanoramaFn)(void* self, void* edx, int number, void* screen, RECT* view, double focal);
+typedef void(__fastcall* LeaveFn)(void* view, void* edx);
+typedef void(__fastcall* TiltFn)(void* pan, void* edx, int by);
+static PanoramaFn origPanorama;
+static LeaveFn origLeave;
+static TiltFn origTilt;
+
+static void ownCopyBack() {
+    if (g_ownCopy) at<void*>(engine(), ENG_COPY) = g_ownCopy;
+    g_ownCopy = 0;
+}
+
+// The focal length follows the view's height. An ordinary room is enlarged until it fills the screen; one with a higher
+// picture keeps its size and shows more.
+static void* __fastcall hookPanorama(void* self, void*, int number, void* screen, RECT* view, double) {
+    double& now = *(double*)FOCAL;
+    if (!g_focal) g_focal = now;
+    ownCopyBack();
+    now = g_focal;
+    int wide = view->right - view->left, high = view->bottom - view->top;
+    int pw = g_tall ? highPicture(number) : 0;
+    if (pw) now = g_focal * 416 / 480;
+    void* pan = origPanorama(self, 0, number, screen, view, high * now / wide);
+    int w = at<int>(pan, PAN_WIDTH), h = at<int>(pan, PAN_HEIGHT), pitch = at<int>(pan, PAN_PITCH) * 2;  // the caller doubles it, too
+    g_high = pw == w && h == ROWS && pitch >= h * 2;
+    if (!g_high) {
+        now = g_focal;  // the view is set up once more before it is first shown
+        return pan;
+    }
+    wide = (h + 2 * EXTRA) * 2;
+    g_first.assign((w + 1) * wide, 0);
+    g_second.assign((w + 1) * wide, 0);
+    const u8* was = at<u8*>(pan, PAN_PIXELS);
+    for (int x = 0; x < w; x++) memcpy(&g_first[x * wide + EXTRA * 2], was + x * pitch, h * 2);
+    at<u8*>(pan, PAN_PIXELS) = &g_first[EXTRA * 2];
+    at<int>(pan, PAN_PITCH) = wide / 2;
+    g_ownCopy = at<void*>(engine(), ENG_COPY);
+    at<u8*>(engine(), ENG_COPY) = &g_second[EXTRA * 2];
+    return pan;
+}
+
+static void __fastcall hookLeave(void* view, void*) {
+    ownCopyBack();
+    origLeave(view, 0);
+}
+
+// The game keeps the view within its 400 rows, except here.
+static void __fastcall hookTilt(void* pan, void*, int by) {
+    if (g_high) at<int>(pan, 0x2C) = by;
+    else origTilt(pan, 0, by);
+}
+
+// Below the picture the ground goes on towards the camera: its distance falls as rows get further from the horizon.
+static void deepen(void* view) {
+    u8*& px = at<u8*>(view, VIEW_DEPTH);
+    int &pitch = at<int>(view, VIEW_DEPTH + 4), h = at<int>(view, VIEW_DEPTH + 8), w = at<int>(view, VIEW_DEPTH + 12);
+    int wide = (h + 2 * EXTRA) * 2;
+    g_depth.assign((w + 1) * wide, 0);
+    for (int x = 0; x < w; x++) {
+        u16* d = (u16*)&g_depth[x * wide] + EXTRA;
+        memcpy(d, px + x * pitch, h * 2);
+        for (int y = 1; y <= EXTRA; y++) {
+            d[-y] = d[0];
+            d[h - 1 + y] = (u16)(d[h - 1] * (h / 2 - 1) / (h / 2 - 1 + y));
+        }
+    }
+    px = &g_depth[EXTRA * 2];
+    pitch = wide;
+}
+
 static void* __fastcall hookView(void* self, void*, int a, int b) {
     g_pan = 0;
+    g_high = false;
+    lightExtra(0, 0);
     void* view = origView(self, 0, a, b);
     void* pan = view ? at<void*>(view, VIEW_PANORAMA) : 0;
+    if (pan && g_high) deepen(view);
     void* res = pan ? at<void*>(pan, PAN_RESOURCE) : 0;
     g_room = res ? at<int>(res, RES_NUMBER) / 10 : 0;
     if (res) logf("room picture %d, %dx%d%s", at<int>(res, RES_NUMBER), at<int>(pan, PAN_WIDTH), at<int>(pan, PAN_HEIGHT),
@@ -142,4 +266,13 @@ void installBackgrounds(const char* dir, const char* ini) {
     origView = (ViewFn)detour(0x49C550, (void*)hookView, sizeof code);
     origRender = (RenderFn)detour(0x41C110, (void*)hookRender, sizeof render);
     origRefresh = (RenderFn)detour(0x49D560, (void*)hookRefresh, sizeof refresh);
+    static const u8 panorama[] = {0x6A, 0xFF, 0x68, 0xBB, 0x61, 0x4F, 0x00}, leave[] = {0x6A, 0xFF, 0x68, 0x91, 0x20, 0x50, 0x00};
+    static const u8 tilt[] = {0x8B, 0x41, 0x54, 0x56, 0xD1, 0xF8};
+    if (memcmp((void*)0x41B770, panorama, sizeof panorama) || memcmp((void*)0x49CBC0, leave, sizeof leave) || memcmp((void*)0x41BA00, tilt, sizeof tilt)) {
+        logf("backgrounds: no pictures higher than the room");
+        return;
+    }
+    origPanorama = (PanoramaFn)detour(0x41B770, (void*)hookPanorama, sizeof panorama);
+    origLeave = (LeaveFn)detour(0x49CBC0, (void*)hookLeave, sizeof leave);
+    origTilt = (TiltFn)detour(0x41BA00, (void*)hookTilt, sizeof tilt);
 }

@@ -14,7 +14,7 @@
 #include <string.h>
 #include "shared.h"
 
-enum { GAME_W = 640, H = 480, MAX_W = 1120 };
+enum { GAME_W = 640, H = 480, MAX_W = 1120, SPARE = 64 };  // rows below the screen: an item in the hand may reach there
 int g_w = GAME_W;  // width of the picture: more than the game's own 640 on a wide screen
 static HWND g_wnd;
 static WNDPROC g_gameProc;
@@ -191,6 +191,9 @@ static void record(const WORD* px) {
     fwrite(px, 2, g_w * H, f);
 }
 
+static bool measuresShown();
+static void drawMeasures(WORD* px);
+
 static void frameDone() {
     static bool busy;
     if (!busy) {
@@ -204,12 +207,13 @@ static void frameDone() {
     g_frames++;
     static WORD* withBar;
     if (!g_frozenAt) {
-        bool bar = topbarShown();
+        bool top = topbarShown(), low = measuresShown(), bar = top || low;
         if (bar) {
             if (!withBar) withBar = (WORD*)malloc(g_w * H * 2);
             EnterCriticalSection(&g_lock);
             memcpy(withBar, g_front, g_w * H * 2);
-            topbarDraw(withBar);
+            if (low) drawMeasures(withBar);
+            if (top) topbarDraw(withBar);
             LeaveCriticalSection(&g_lock);
         }
         if (bar || g_lastShown == withBar) g_lastShown = bar ? withBar : 0;
@@ -261,7 +265,7 @@ struct Surface : IDirectDrawSurface {
     Surface* back;
     bool primary;
 
-    Surface(int w_, int h_) : refs(1), w(w_), h(h_), back(0), primary(false) { px = (WORD*)calloc(w * (h + 2), 2); }
+    Surface(int w_, int h_) : refs(1), w(w_), h(h_), back(0), primary(false) { px = (WORD*)calloc(w * (h + SPARE), 2); }
     void describe(DDSURFACEDESC* d) {
         DWORD size = d->dwSize;
         memset(d, 0, sizeof *d);
@@ -648,6 +652,18 @@ static void runCommand(char* line) {
         PostMessageA(g_wnd, r ? WM_RBUTTONDOWN : WM_LBUTTONDOWN, r ? MK_RBUTTON : MK_LBUTTON, p);
         Sleep(120);
         PostMessageA(g_wnd, r ? WM_RBUTTONUP : WM_LBUTTONUP, 0, p);
+    } else if (!strcmp(cmd, "drag")) {  // x y to x y; the button stays down when only one place is given
+        int toX = -1, toY = 0;
+        sscanf_s(arg, "%*d %*d %d %d", &toX, &toY);
+        PostMessageA(g_wnd, WM_MOUSEMOVE, 0, scriptPoint(x, y));
+        Sleep(120);
+        PostMessageA(g_wnd, WM_LBUTTONDOWN, MK_LBUTTON, scriptPoint(x, y));
+        for (int i = 1; i <= 10 && toX >= 0; i++) {
+            Sleep(40);
+            PostMessageA(g_wnd, WM_MOUSEMOVE, MK_LBUTTON, scriptPoint(x + (toX - x) * i / 10, y + (toY - y) * i / 10));
+        }
+        Sleep(120);
+        if (toX >= 0) PostMessageA(g_wnd, WM_LBUTTONUP, 0, scriptPoint(toX, toY));
     } else if (!strcmp(cmd, "dclick")) {  // x y, milliseconds between the two clicks, how far apart
         int gap = 200, apart = 0;
         sscanf_s(arg, "%*d %*d %d %d", &gap, &apart);
@@ -733,7 +749,11 @@ static BYTE* g_screen;  // the true address while the screen is locked
 
 static int g_inRoom;    // a room is being drawn
 
+static BYTE* g_sheet;
+static int g_inBar;
+
 static BYTE* addressFor(void* caller) {
+    if (g_inBar) return g_sheet;
     bool map = (DWORD)caller - 0x4DCE10 < 0x200;  // a map seen from above, which fills the room's rectangle
     return g_screen + (g_inRoom || map ? 0 : sideWidth() * 2);
 }
@@ -748,6 +768,144 @@ static void __fastcall hookLock(ScreenLock* l, void*) {
 static void __fastcall hookUnlock(ScreenLock* l, void*) {
     origUnlock(l, 0);
     l->px = addressFor(0);
+}
+
+// ---- rooms as high as the screen -----------------------------------------------------------
+// The game's own bar at the bottom is drawn on a sheet of our own instead of the screen. Its portrait and its measures
+// of health, stamina and mana are laid over the room from there; the rest of what it did is in the bar at the top.
+bool g_tall;
+static bool g_barDrawn;
+
+static bool barHidden() {  // not with the game's small view, which has a frame of its own
+    BYTE* e = *(BYTE**)0x5665B8;
+    return g_tall && e && *(int*)(e + 0x120) <= 0;  // hookCursor moves it to the left for a while
+}
+
+struct IntoSheet {
+    bool on;
+    ScreenLock* l;
+    IntoSheet(bool want) : on(want && barHidden()), l(0) {
+        if (!on) return;
+        l = (ScreenLock*)(*(BYTE**)0x5665B8 + 0x88);
+        g_inBar++;
+        g_barDrawn = true;
+        l->px = addressFor(0);
+    }
+    ~IntoSheet() {
+        if (!on) return;
+        g_inBar--;
+        l->px = addressFor(0);
+    }
+};
+
+static ScreenFn origBar, origMeasures, origSlots, origKeepUnder, origPutBack;
+typedef int(__fastcall* SpriteFn)(void* self, void* edx, int always);
+static SpriteFn origSprite;
+
+static void __fastcall hookBar(void* self, void*) { IntoSheet s(true); origBar(self, 0); }
+static void __fastcall hookMeasures(void* self, void*) { IntoSheet s(true); origMeasures(self, 0); }
+static void __fastcall hookSlots(void* self, void*) { IntoSheet s(true); origSlots(self, 0); }
+
+// The pictures the bar is made of also move by themselves.
+static bool ofBar(void* sprite) {
+    BYTE* state = *(BYTE**)0x567394;
+    if (!state || !sprite) return false;
+    for (int o = 0xC; o <= 0x2C; o += 4)
+        if (*(void**)(state + o) == sprite) return true;
+    return false;
+}
+static int __fastcall hookSprite(void* self, void*, int always) { IntoSheet s(ofBar(self)); return origSprite(self, 0, always); }
+static void __fastcall hookKeepUnder(void* self, void*) { IntoSheet s(ofBar(self)); origKeepUnder(self, 0); }
+static void __fastcall hookPutBack(void* self, void*) { IntoSheet s(ofBar(self)); origPutBack(self, 0); }
+
+static bool measuresShown() {
+    BYTE *e = *(BYTE**)0x5665B8, *state = *(BYTE**)0x567394;
+    return g_barDrawn && barHidden() && state && *(void**)(e + 0xBC);
+}
+
+const WORD* slotPicture(int i) {
+    BYTE* state = *(BYTE**)0x567394;
+    if (!g_barDrawn || !barHidden() || !state || !((void**)(state + 0xC7C))[i]) return 0;
+    int x = *(int*)(state + 0xC6C) + i * SLOT, y = *(int*)(state + 0xC70);
+    return x >= 0 && y >= 0 && x + SLOT <= g_w && y + SLOT <= H ? (WORD*)g_sheet + y * g_w + x : 0;
+}
+
+// In the inventory and among the spells things are dragged to the slots, so there they stay where they were.
+static bool slotsShown() {
+    BYTE* state = *(BYTE**)0x567394;
+    void* panel = state && barHidden() ? *(void**)(state + 0x88) : 0;
+    if (!panel) return false;
+    int kind = (*(int(__thiscall***)(void*))panel)[2](panel);
+    static int last = -1;
+    if (kind != last) logf("panel of kind %d", last = kind);
+    return kind == 3 || kind == 5 || kind == 6;
+}
+
+// While they are shown, the mouse must find them below the room as before.
+struct SlotsFree {
+    int* bottom;
+    SlotsFree() : bottom(slotsShown() ? (int*)(*(BYTE**)0x5665B8 + 0x12C) : 0) { if (bottom) *bottom = 416; }
+    ~SlotsFree() { if (bottom) *bottom = H; }
+};
+
+static void drawSlots(WORD* px) {
+    BYTE* state = *(BYTE**)0x567394;
+    int left = *(int*)(state + 0xC6C), top = *(int*)(state + 0xC70);
+    if (left < 1 || top < 1 || top + SLOT >= H) return;
+    for (int y = -1; y <= SLOT; y++)
+        for (int x = -1; x <= SLOTS * SLOT; x++) {
+            bool rim = y < 0 || y == SLOT || x < 0 || x % SLOT == 0;
+            px[(top + y) * g_w + left + x + sideWidth()] = rim ? 0x7B4B : ((WORD*)g_sheet)[(top + y) * g_w + left + x];
+        }
+}
+
+static void drawMeasures(WORD* px) {
+    if (slotsShown()) drawSlots(px);
+    // On the sheet the round portrait has its middle at 34, 448; the measures stand to the right of it on dark stones,
+    // which are left out: only what is bright or coloured is shown, with a black edge so that it reads on any ground.
+    enum { TOP = 416, HIGH = H - TOP, RING = 32, TEXT = 66, WIDE = 137, MARGIN = 6 };
+    const WORD* s = (WORD*)g_sheet + TOP * g_w;
+    static bool solid[HIGH][WIDE];
+    for (int y = 0; y < HIGH; y++)
+        for (int x = 0; x < WIDE; x++) {
+            DWORD c = rgb565(s[y * g_w + x]);
+            int r = c >> 16, g = c >> 8 & 255, b = c & 255;
+            solid[y][x] = x >= TEXT && max(r, max(g, b)) > 110;
+        }
+    for (int y = 0; y < HIGH; y++)
+        for (int x = 0; x < WIDE; x++) {
+            int dx = x - 34, dy = y - 32;
+            bool shown = dx * dx + dy * dy <= RING * RING || solid[y][x], edge = false;
+            for (int j = max(0, y - 1); !shown && j <= min((int)HIGH - 1, y + 1); j++)
+                for (int i = max(0, x - 1); i <= min((int)WIDE - 1, x + 1); i++) edge = edge || solid[j][i];
+            if (shown || edge) px[(TOP + y - MARGIN) * g_w + x + MARGIN] = shown ? s[y * g_w + x] : 0;
+        }
+}
+
+static void heighten(const char* ini) {
+    if (!GetPrivateProfileIntA("display", "FullHeight", 1, ini) || !GetPrivateProfileIntA("topbar", "Enabled", 1, ini)) return;
+    static const DWORD places[] = {0x41E9B9, 0x461E1D, 0x4CFFED};  // the height of the view's rectangle
+    static const BYTE bar[] = {0x6A, 0xFF, 0x68, 0x10, 0xD7, 0x4F, 0x00}, slots[] = {0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8};
+    static const BYTE sprite[] = {0x83, 0xEC, 0x10, 0x53, 0x55, 0x56}, keep[] = {0x83, 0xEC, 0x08, 0x53, 0x55, 0x56};
+    static const BYTE back[] = {0x8B, 0x51, 0x54, 0x83, 0xEC, 0x08}, measures[] = {0x64, 0xA1, 0, 0, 0, 0};
+    bool known = !memcmp((void*)0x46F8F0, bar, sizeof bar) && !memcmp((void*)0x473E40, slots, sizeof slots) &&
+                 !memcmp((void*)0x4628E0, sprite, sizeof sprite) && !memcmp((void*)0x462640, keep, sizeof keep) &&
+                 !memcmp((void*)0x4626D0, back, sizeof back) && !memcmp((void*)0x46FF20, measures, sizeof measures);
+    for (DWORD at : places) known = known && *(int*)at == 416;
+    if (!known) {
+        logf("full height: game code not recognised");
+        return;
+    }
+    const int high = H;
+    for (DWORD at : places) writeCode(at, &high, 4);
+    g_sheet = (BYTE*)calloc(g_w * (H + SPARE), 2);
+    origBar = (ScreenFn)detour(0x46F8F0, (void*)hookBar, 7);
+    origMeasures = (ScreenFn)detour(0x46FF20, (void*)hookMeasures, 6);
+    origSlots = (ScreenFn)detour(0x473E40, (void*)hookSlots, 6);
+    origSprite = (SpriteFn)detour(0x4628E0, (void*)hookSprite, 6);
+    origKeepUnder = (ScreenFn)detour(0x462640, (void*)hookKeepUnder, 6);
+    origPutBack = (ScreenFn)detour(0x4626D0, (void*)hookPutBack, 6);
+    g_tall = true;
 }
 
 // The bar at the bottom is 640 wide; its little stones, lighter towards the bottom, go on to the edges of the screen.
@@ -779,7 +937,7 @@ static int __fastcall hookRoom(void* self, void*) {
     g_inRoom--;
     if (g_screen) {
         l->px = addressFor(0);
-        pavement();
+        if (!barHidden()) pavement();
     }
     return r;
 }
@@ -805,6 +963,7 @@ static int __fastcall hookChanged(void* engine, void*, void*) {
 }
 
 static int shifted(PointFn f, void* self, void* p) {
+    SlotsFree s;
     POINT q = *(POINT*)p;
     q.x -= sideWidth();
     return f(self, 0, &q);
@@ -832,6 +991,8 @@ static int __fastcall hookDarken(void* self, void*, void* r) {
 static void __fastcall hookCursor(void* self, void*) {
     RECT& view = *(RECT*)(*(BYTE**)0x5665B8 + 0x120);
     view.left -= sideWidth(), view.right -= sideWidth();
+    SlotsFree s;
+    if (topbarOn()) *(int*)((BYTE*)self + 0xCA8) = 0;  // the clock over the room, drawn along with the cursor
     origCursor(self, 0);
     view.left += sideWidth(), view.right += sideWidth();
 }
@@ -847,17 +1008,20 @@ static void centreInterface() {
     origMove = (PointFn)detour(0x471D00, (void*)hookMove, 6);
     origDarken = (PointFn)detour(0x456590, (void*)hookDarken, 7);
     origCursor = (ScreenFn)detour(0x472230, (void*)hookCursor, 6);
+    // It also draws a clock, and takes a view that does not start at 0 for the game's small one, which always has it.
+    static const BYTE framed[] = {0x0F, 0x85, 0xE7, 0x02, 0x00, 0x00}, never[] = {0x90, 0xE9};
+    if (!memcmp((void*)0x472AC3, framed, sizeof framed)) writeCode(0x472AC3, never, sizeof never);
 }
 
 // A wider view of the rooms. The engine derives its camera and the panorama from the view's rectangle and the
 // focal length from its height alone, so a wider rectangle simply shows more of the room.
-static void widen(const char* ini) {
+static bool widen(const char* ini) {
     int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
     if (opt.headless || !opt.fullscreen) sw = 16, sh = 9;
     if (opt.testW) sw = opt.testW, sh = opt.testH;
-    if (!GetPrivateProfileIntA("display", "Widescreen", 1, ini)) return;
+    if (!GetPrivateProfileIntA("display", "Widescreen", 1, ini)) return true;
     int w = min((int)MAX_W, (H * sw / max(1, sh) + 4) & ~7);  // the engine clears its column tables eight at a time
-    if (w <= GAME_W) return;
+    if (w <= GAME_W) return true;
     // The number at each address, what it is now and what it becomes. A room's view ends with two tables, the top
     // and the bottom of what changed in each screen column: 640 shorts each, from 158h and from 658h.
     const int top = 0x158, bottom = top + 2 * w;
@@ -873,12 +1037,12 @@ static void widen(const char* ini) {
     for (auto& p : places)
         if (*(int*)p.at != p.was) {
             logf("widescreen: game code not recognised at %lx", p.at);
-            return;
+            return false;
         }
     for (auto& p : places) writeCode(p.at, &p.now, 4);
     g_w = w;
-    centreInterface();
     logf("widescreen, %d wide", g_w);
+    return true;
 }
 
 void installDisplay(const char* dir, const char* ini) {
@@ -893,7 +1057,10 @@ void installDisplay(const char* dir, const char* ini) {
     opt.maxFps = max(0, min(240, (int)GetPrivateProfileIntA("display", "MaxFps", 60, ini)));
     if (!GetPrivateProfileIntA("display", "Replace", 1, ini) && !opt.headless) return;
 
-    widen(ini);
+    if (widen(ini)) {
+        heighten(ini);
+        if (g_w > GAME_W || g_tall) centreInterface();
+    }
     timeBeginPeriod(1);
     patchImport("DDRAW.dll", "DirectDrawCreate", (void*)myDirectDrawCreate);
     patchImport("USER32.dll", "SetWindowLongA", (void*)mySetWindowLongA);

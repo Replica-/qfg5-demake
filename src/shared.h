@@ -12,6 +12,7 @@ extern int g_heroAs;    // for tests
 void installDisplay(const char* dir, const char* ini);
 
 extern int g_w;
+extern bool g_tall;                     // rooms fill the screen's height; the game's bar at the bottom is gone
 inline int sideWidth() { return (g_w - 640) / 2; }  // what a wide picture has on each side of the game's own 640 columns
                          // width of the game's screen; the height is always 480
 // display.cpp, for the battle screen
@@ -40,6 +41,7 @@ void victoryMusic();                    // and its ending
 void installBattle(const char* dir, const char* ini);
 bool battleTick();                      // called once per game frame; true = it has shown a picture instead of the game's
 
+extern DWORD g_cheerFrom;  // when the hero began to celebrate in the field; 0 = he does not (qfg5_2d.cpp)
 extern int g_room;  // number of the room being shown (qfg5_2d.cpp)
 
 // portraits.cpp
@@ -62,4 +64,7 @@ void installBackgrounds(const char* dir, const char* ini);
 void installTopbar(const char* dir, const char* ini);
 bool topbarShown();
 void topbarDraw(WORD* px);
+enum { SLOTS = 9, SLOT = 40 };          // the game's quick slots for things to use, and their size
+const WORD* slotPicture(int i);         // rows are g_w apart; 0 = nothing in that slot, or the game shows it itself (display.cpp)
+bool topbarOn();                        // there is one, and it shows the time
 bool topbarMouse(UINT m, int x, int y, WPARAM buttons);

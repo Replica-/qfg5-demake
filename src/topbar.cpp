@@ -140,6 +140,82 @@ static void drawMenu(u16* out) {
         }
 }
 
+// Under the bar at the left: what lies ready in the game's quick slots. A click uses it, like the keys 1 to 9.
+enum { TRAY_EDGE = 3 };
+static int g_slotHover = -1;
+static bool trayShown() {
+    if (g_menu) return false;
+    for (int i = 0; i < SLOTS; i++) if (slotPicture(i)) return true;
+    return false;
+}
+static int trayPlace(int i) {  // the empty ones are left out
+    int n = 0;
+    for (int k = 0; k < i; k++) n += slotPicture(k) != 0;
+    return g_left + TRAY_EDGE + n * (SLOT + TRAY_EDGE);
+}
+static int slotAt(int x, int y) {
+    if (!trayShown() || y < g_height || y >= g_height + SLOT + TRAY_EDGE) return -1;
+    for (int i = 0; i < SLOTS; i++)
+        if (slotPicture(i) && x >= trayPlace(i) && x < trayPlace(i) + SLOT) return i;
+    return -1;
+}
+static void drawTray(u16* out) {
+    if (!trayShown()) return;
+    int right = trayPlace(SLOTS);
+    for (int y = g_height; y < g_height + SLOT + TRAY_EDGE; y++)
+        for (int x = g_left; x < right; x++) out[y * g_w + x] = pack(205, 158, 62);
+    for (int i = 0; i < SLOTS; i++) {
+        const WORD* s = slotPicture(i);
+        for (int y = 0; s && y < SLOT; y++)
+            for (int x = 0; x < SLOT; x++) {
+                int p = s[y * g_w + x], light = i == g_slotHover ? 150 : 100;
+                out[(g_height + y) * g_w + trayPlace(i) + x] = pack((p >> 11) * 255 / 31 * light / 100, (p >> 5 & 63) * 255 / 63 * light / 100, (p & 31) * 255 / 31 * light / 100);
+            }
+    }
+}
+
+// The time and the day, on a small sign that hangs from the right end of the bar.
+enum { SIGN_W = 136, SIGN_H = 24 };
+static void drawTime(u16* out) {
+    void* hero = *(void**)0x568088;
+    if (!hero) return;
+    int t = (int)at<double>(hero, 0xF8), hour = t / 3600, day = at<int>(hero, 0x104);
+    char text[40];
+    sprintf_s(text, "%d:%02d %s   Day %d", hour % 12 ? hour % 12 : 12, t / 60 % 60, hour % 24 < 12 ? "AM" : "PM", day);
+    static DWORD* px;
+    static HDC dc;
+    static char last[40];
+    if (!dc) {
+        BITMAPINFO bi = {{sizeof(BITMAPINFOHEADER), SIGN_W, -SIGN_H, 1, 32, BI_RGB}};
+        dc = CreateCompatibleDC(0);
+        HBITMAP bmp = CreateDIBSection(0, &bi, DIB_RGB_COLORS, (void**)&px, 0, 0);
+        if (bmp) SelectObject(dc, bmp);
+        SelectObject(dc, CreateFontA(-14, 0, 0, 0, FW_BOLD, 0, 0, 0, ANSI_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, "Georgia"));
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, 0xFFFFFF);
+    }
+    if (!px) return;
+    if (strcmp(text, last)) {
+        strcpy_s(last, text);
+        memset(px, 0, SIGN_W * SIGN_H * 4);
+        RECT r = {0, 0, SIGN_W, SIGN_H};
+        DrawTextA(dc, text, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        GdiFlush();
+    }
+    int left = g_left + g_x[COUNT] - SIGN_W;
+    for (int y = 0; y < SIGN_H; y++)
+        for (int x = 0; x < SIGN_W; x++) {
+            int sx = left + x, rim = min(min(x, y + 3), min(SIGN_W - 1 - x, SIGN_H - 1 - y));  // open at the top, where it joins the bar
+            if (sx < 0 || sx >= g_w) continue;
+            int c[3] = {122, 24, 20}, ink[3] = {255, 226, 140}, a = px[y * SIGN_W + x] & 255;
+            if (rim < 2) c[0] = rim ? 255 : 205, c[1] = rim ? 226 : 158, c[2] = rim ? 140 : 62;
+            for (int k = 0; k < 3; k++) c[k] += (ink[k] - c[k]) * a / 255;
+            out[(g_height + y) * g_w + sx] = pack(c[0], c[1], c[2]);
+        }
+}
+
+bool topbarOn() { return g_on; }
+
 static bool knowsSpells() {
     void *inv = *(void**)0x568054, *hero = *(void**)0x568088;
     if (hero && at<int>(hero, 0x90)) return true;  // a paladin's abilities
@@ -207,6 +283,8 @@ bool topbarShown() {
 void topbarDraw(WORD* px) {
     int cursor = at<int>(state(), CURSOR);
     if (g_icons[g_picked].arg != cursor) g_picked = cursor == EYE ? 1 : 0;
+    drawTime(px);
+    drawTray(px);
     if (g_menu) drawMenu(px);
     if (g_style == ROMAN) return drawSheet(px);
     for (int i = 0; i < COUNT; i++) {
@@ -230,14 +308,20 @@ bool topbarMouse(UINT m, int x, int y, WPARAM buttons) {
         g_menu = false;
     }
     bool beside = g_menu && y >= g_height && (x < menuLeft() - 3 * SLACK || x >= menuLeft() + MENU_W + 3 * SLACK);
-    if (beside || y >= g_height + (g_menu ? MENU_H : 0) + SLACK) {
+    bool tray = trayShown() && x >= g_left - SLACK && x < trayPlace(SLOTS) + SLACK;
+    if (beside || y >= g_height + (g_menu ? MENU_H : tray ? SLOT + TRAY_EDGE : 0) + SLACK) {
         g_down = false;
         return false;
     }
     g_hover = iconAt(x, y);
+    g_slotHover = slotAt(x, y);
     if (g_hover == SPELLS && !g_spells) g_hover = -1;
     g_menuHover = paceAt(x, y);
-    if (m == WM_LBUTTONUP && g_menuHover >= 0) {
+    if (m == WM_LBUTTONUP && g_slotHover >= 0) {
+        g_down = false;
+        pressKey(g_held = '1' + g_slotHover, true);
+        g_heldSince = GetTickCount();
+    } else if (m == WM_LBUTTONUP && g_menuHover >= 0) {
         g_down = false;
         choosePace(g_menuHover);
     } else if (m == WM_LBUTTONUP && g_hover >= 0 && g_icons[g_hover].what == PACE) {

@@ -31,6 +31,8 @@ print("\n".join(l for l in new.splitlines() if tag not in l and l != "unknown co
 for a in sys.argv[1:]:
     if a.startswith("shot "):
         p = os.path.join(SHOTS, a[5:])
+        if "\nshot %s at frame" % a[5:] not in new:
+            sys.exit("NO PICTURE %s: the game has ended or hangs" % a[5:])
         Image.open(p + ".bmp").save(p + ".png")
 names = [a[5:] for a in sys.argv[1:] if a.startswith("shot ")]
 if names:

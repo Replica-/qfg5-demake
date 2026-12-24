@@ -26,7 +26,8 @@ const View* view(int number);         // loaded on first use; null if missing or
 bool openOther(int game, const char* folder);
 const View* viewOf(int game, int number);
 const View* cleanView(int game, int number);  // without the sparkles and shadow around the figure
-const View* swimView();   // the levitating hero from behind, without sparkles, for swimming
+const View* swimView(double tilt);  // tilt: how far he will be raised, in radians; his head stays level
+                         // the levitating hero from behind, without sparkles, for swimming
 bool picture2(int number, int& w, int& h, std::vector<unsigned short>& px);  // one of QFG2's, 565, F81Fh = transparent
 
 }  // namespace qfg4
