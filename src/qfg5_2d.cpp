@@ -55,7 +55,7 @@ void logf(const char* fmt, ...) {
 // ---- which sprite for which animation ------------------------------------------------------
 struct Rule {
     int game, view, loop[8], celFrom, celTo;
-    bool flip[8], walk, centre, flat, clean, swim;
+    bool flip[8], walk, centre, flat, clean, swim, sit;
     double up;          // sprite pixels to raise it by, for somebody on a chair
     double tilt;        // lying flat: how far the head is raised, in radians
     double size, step;  // step: sprite pixels covered per frame of a walk
@@ -108,6 +108,7 @@ static bool parseRule(char* line, int lineNo) {
         else if (sscanf_s(o, "tilt=%d", &x) == 1) r.tilt = x * 3.14159265358979 / 180;
         else if (sscanf_s(o, "room=%d", &x) == 1) a0 += x * ROOM, a1 += x * ROOM;
         else if (!strcmp(o, "clean")) r.clean = true;
+        else if (!strcmp(o, "sit")) r.sit = true;
         else if (sscanf_s(o, "cels=%d-%d", &x, &y) == 2) r.celFrom = x, r.celTo = y;
         else if (sscanf_s(o, "size=%d", &x) == 1) r.size = x / 100.0;
         else if (sscanf_s(o, "step=%d", &x) == 1 && x > 0) r.step = x;
@@ -135,7 +136,8 @@ static void loadRules() {
 
 // ---- per-model state -----------------------------------------------------------------------
 struct State {
-    int side = 1;  // swimming: 1 = head to the right, -1 = to the left
+    int side;    // swimming: 1 = head to the right, -1 = to the left
+    double way[2];  // the last change of place
     double pos[3], light;
     double gone, clock;  // distance covered so far; the animation clock when last seen
     int sector, lastAnim;
@@ -152,6 +154,7 @@ static State& stateFor(void* m) {
         memset(&s, 0, sizeof s);
         memcpy(s.pos, &at<double>(m, MDL_POS), sizeof s.pos);
         s.light = 1;
+        s.side = 1;
         if (cfg.trace) logf("model %p number %d", m, at<int>(m, MDL_NUMBER));
     }
     s.seen = now;
@@ -196,6 +199,7 @@ struct Placed {
     double left, top, sx, sy;  // screen position and size of one sprite pixel
     bool flip, flat;
     double hx, hy;  // lying flat: where the head points, to the right and up the screen
+    int side;       // the same: -1 = mirrored, head to the left
     RECT rect;
 };
 
@@ -216,9 +220,10 @@ static bool place(void* m, State& s, Placed& p) {
     if (t != s.clock) s.clock = t, s.ticked = now;
     bool moving = now - s.moved < 150, ticking = now - s.ticked < 150;
     auto rule = rules->second.find(number + g_room * ROOM);
+    if (rule == rules->second.end() || !g_room) rule = rules->second.find(-1 + g_room * ROOM);
     if (rule == rules->second.end() || !g_room) rule = rules->second.find(number);
     if (rule != rules->second.end() && rule->second.walk && !moving) rule = rules->second.end();
-    if (rule != rules->second.end() && !rule->second.walk && !rule->second.centre && moving && !ticking)
+    if (rule != rules->second.end() && !rule->second.walk && !rule->second.centre && !rule->second.sit && moving && !ticking)
         rule = rules->second.end();  // a pose held while covering ground, such as walking with a weapon out
     if (rule == rules->second.end() && moving)  // turning on the move, for instance: never slide along standing
         for (rule = rules->second.begin(); rule != rules->second.end() && !rule->second.walk;) ++rule;
@@ -253,10 +258,13 @@ static bool place(void* m, State& s, Placed& p) {
 
     p.view = r.swim ? qfg4::swimView() : r.clean ? qfg4::cleanView(r.game, r.view) : qfg4::viewOf(r.game, r.view);
     p.flat = r.flat;
-    // Always across the screen, level unless tilted, head to the side he is going; straight up or down keeps the side he had.
-    double side = -sin(s.sector * 0.78539816339744831);
+    // Always across the screen, level unless tilted, head to the side he is going; straight up or down keeps the side he
+    // had. On the move the way he goes decides, since he turns more slowly than he sets off. To the left is the mirror image.
+    double side = -sin(s.sector * 0.78539816339744831), way = hypot(s.way[0], s.way[1]);
+    if (moving && way > 0) side = (mat[0] * s.way[0] + mat[3] * s.way[1]) / way;
     if (fabs(side) > 0.1) s.side = side < 0 ? -1 : 1;
-    p.hx = s.side * cos(r.tilt), p.hy = sin(r.tilt);
+    p.side = s.side;
+    p.hx = cos(r.tilt), p.hy = sin(r.tilt);
     if (!p.view || r.loop[dir] < 0 || r.loop[dir] >= (int)p.view->loops.size()) return false;
     const qfg4::Loop& loop = p.view->loops[r.loop[dir]];
     int last = min(r.celTo, (int)loop.cels.size() - 1), cels = last - r.celFrom + 1;
@@ -266,7 +274,7 @@ static bool place(void* m, State& s, Placed& p) {
     // The old games showed the next frame of a walk with every step, so feet stay where they are put down.
     // Quest for Glory 5 often stops a model's clock while it moves, which must not freeze the legs.
     int frame = max(0, min(cels - 1, (int)(t * cels)));
-    if (r.walk || (moving && !ticking))
+    if (r.walk || (moving && !ticking && !r.sit))
         frame = (int)fmod(s.gone * heroPixels[r.game] * 1.2 / (cfg.height * r.size) / r.step, cels);
     else if (r.centre && !ticking)  // afloat: keep the arms going
         frame = now / 150 % cels;
@@ -313,7 +321,7 @@ static void __fastcall hookTransform(void* m, void*) {
     State& s = stateFor(m);
     double* pos = &at<double>(m, MDL_POS);
     double way = hypot(pos[0] - s.pos[0], pos[1] - s.pos[1]);
-    if (way > 0.002) s.moved = GetTickCount();
+    if (way > 0.002) s.moved = GetTickCount(), s.way[0] = pos[0] - s.pos[0], s.way[1] = pos[1] - s.pos[1];
     if (way < 5) s.gone += way;  // more is being put somewhere else
     memcpy(s.pos, pos, sizeof s.pos);
     Placed p;
@@ -410,7 +418,7 @@ static void __fastcall hookDraw(void* m, void*) {
             double fx = (x + 0.5 - p.left) / p.sx;
             if (p.flat) {
                 double w2 = p.cel->w * p.sx / 2, h2 = p.cel->h * p.sy / 2;
-                double right = x + 0.5 - p.left - w2, away = p.top + h2 - y - 0.5;
+                double right = (x + 0.5 - p.left - w2) * p.side, away = p.top + h2 - y - 0.5;
                 fx = (w2 + right * p.hy - away * p.hx) / p.sx;
                 double fy = (h2 - right * p.hx - away * p.hy) / p.sy;
                 if (fy < 0 || fy >= p.cel->h) continue;

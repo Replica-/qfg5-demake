@@ -1162,6 +1162,50 @@ static void bringCloser(Foe& f, void* hero, int others) {  // others: how many l
     at<int>(f.actor, ACT_CELL) = cell;
 }
 
+// After the fight whoever fell in it falls in the field too. That happens behind the last picture of the battle, with
+// the game's clock running fast, so that they lie there already when the field comes back.
+static struct {
+    bool on;
+    std::vector<u16> scene;
+    std::vector<void*> dying;  // actors
+    DWORD since;
+    int state, frames;
+    Attack lastHit;
+} g_after;
+
+static bool lies(void* actor) {
+    void* skel = at<void*>(at<void*>(actor, ACT_MODEL), MDL_SKELETON);
+    void* res = skel ? at<void*>(skel, 0x64) : 0;
+    void* data = res ? at<void*>(res, 0x1C) : 0;  // the ANM file: +8 name, +1C number of frames
+    if (!data) return true;
+    const char* name = (const char*)data + 8;
+    return (!strncmp(name, "DEATH", 5) || !strncmp(name, "DETH", 4)) && at<int>(skel, 0x74) >= at<int>(data, 0x1C) - 2;
+}
+
+static void finishFight();
+
+static bool afterFight() {
+    DWORD now = GetTickCount();
+    bool done = true;
+    for (void* d : g_after.dying)
+        for (void* m = at<void*>(manager(), 8); m; m = at<void*>(m, ACT_NEXT))
+            if (m == d && at<void*>(m, ACT_MODEL)) done = done && lies(m);
+    if ((!done || g_after.frames < 3) && now - g_after.since < 2500) {
+        g_after.frames++;
+        hurryGame(50);
+        showPicture(g_after.scene.data());
+        return true;
+    }
+    if (cfg.trace) logf("battle: %s after %lu ms and %d frames", done ? "all lie" : "not all lie", now - g_after.since, g_after.frames);
+    std::vector<u16> field(g_w * H);
+    copyScreen(field.data());
+    freezeGame(true);
+    fade(g_after.scene, field);
+    freezeGame(false);
+    finishFight();
+    return false;
+}
+
 static void fight(std::vector<Comer>& comers, void* hero) {
     void* wasArm = at<void*>(inventory(), INV_ARM);
     drawWeapon();
@@ -1272,8 +1316,10 @@ static void fight(std::vector<Comer>& comers, void* hero) {
             at<int>(f.model, MDL_HIDDEN) = f.wasHidden;
             at<RECT>(f.model, MDL_RECT) = f.wasRect;  // the room is repaired there when it moves
         }
-        if (b.state != Battle::QUIT) fade(scene, field);
     }
+    int beaten = 0;
+    for (Foe& f : b.foes) beaten += f.hp <= 0;
+    if (any && !beaten && b.state != Battle::QUIT) fade(scene, field);
     freezeGame(false);
     if (wasArm && !at<void*>(inventory(), INV_ARM)) call2<void>(inventory(), 0x00, (int)wasArm, 1);
     static const char* const names[] = {"going", "won", "lost", "fled", "quit"};
@@ -1281,6 +1327,7 @@ static void fight(std::vector<Comer>& comers, void* hero) {
 
     // Hand the outcome back to the game.
     int fallen = 0;
+    g_after.dying.clear();
     call1<void>(b.stats, 0x14, b.sp);
     if (b.mp != startMp) call2<void>(b.stats, 0x0C, b.mp, 0);
     for (Foe& f : b.foes) {
@@ -1289,6 +1336,7 @@ static void fight(std::vector<Comer>& comers, void* hero) {
             continue;
         }
         bringCloser(f, hero, fallen++);
+        g_after.dying.push_back(f.actor);
         call1<void>(f.stats, 0x04, 1);
         for (int i = 0; i < 5 && at<int>(f.stats, ST_HP) > 0; i++) {
             Attack a = f.last;
@@ -1297,30 +1345,44 @@ static void fight(std::vector<Comer>& comers, void* hero) {
         }
         logf("battle: monster %d %s", at<int>(f.actor, ACT_KIND), at<int>(f.stats, ST_HP) > 0 ? "survived in the field" : "killed");
     }
-    if (b.state == Battle::LOST) {
-        call1<void>(b.stats, 0x04, 1);
-        for (int i = 0; i < 5 && at<int>(b.stats, ST_HP) > 0; i++) {
-            Attack a = b.lastHit;
-            a.damage = max(a.damage, 40);
-            origHeroHit(b.who, 0, &a, 0x39);
-        }
-    } else {
-        call1<void>(b.stats, 0x04, b.hp);
-    }
+    call1<void>(b.stats, 0x04, b.state == Battle::LOST ? 1 : b.hp);
     if (b.state == Battle::QUIT) PostQuitMessage((int)b.quitCode);
-    g_quietUntil = GetTickCount() + (b.state == Battle::FLED ? cfg.grace : 1000);
+    g_after.state = b.state;
+    g_after.lastHit = b.lastHit;
+    if (any && beaten && b.state != Battle::QUIT) {
+        g_after.scene.swap(scene);
+        g_after.since = GetTickCount();
+        g_after.frames = 0;
+        g_after.on = true;
+    } else {
+        finishFight();
+    }
+}
+
+static void finishFight() {
+    g_after.on = false;
+    void* hero = at<void*>(engine(), ENG_HERO);
+    void* stats = at<void*>(heroData(), 0x80);
+    if (g_after.state == Battle::LOST && hero)
+        for (int i = 0; i < 5 && at<int>(stats, ST_HP) > 0; i++) {
+            Attack a = g_after.lastHit;
+            a.damage = max(a.damage, 40);
+            origHeroHit((u8*)hero + ACT_CHAR, 0, &a, 0x39);
+        }
+    g_quietUntil = GetTickCount() + (g_after.state == Battle::FLED ? cfg.grace : 1000);
 }
 
 enum { HEARS = 45, FARTHEST = 80 };  // how far off the noise of a fight is heard, and who is too far away to matter
 
-void battleTick() {
+bool battleTick() {
     void *e = engine(), *man = manager();
-    if (!cfg.on || !e || !man || !heroData() || !inventory()) return;
+    if (!cfg.on || !e || !man || !heroData() || !inventory()) return g_after.on = false;
+    if (g_after.on) return afterFight();
     void* hero = at<void*>(e, ENG_HERO);
     void* stats = hero ? at<void*>(heroData(), 0x80) : 0;
     if (!stats || at<int>(stats, ST_HP) <= 0) {
         g_firstSeen = 0;
-        return;
+        return false;
     }
     // A fight begins when someone who is after him has come close. Whoever else has noticed him, or may, comes along.
     std::vector<Comer> comers;
@@ -1344,22 +1406,25 @@ void battleTick() {
     g_seen.swap(seen);
     if (!begin || (int)(now - g_quietUntil) < 0) {
         g_firstSeen = 0;
-        return;
+        return false;
     }
     if (!g_firstSeen) g_firstSeen = now | 1;
-    if (now - g_firstSeen < 300) return;
+    if (now - g_firstSeen < 300) return false;
     g_firstSeen = 0;
     g_seen.clear();
     std::stable_sort(comers.begin(), comers.end(), [](const Comer& a, const Comer& b) { return a.aware != b.aware ? a.aware : a.gap < b.gap; });
     if (comers.size() > MOST) comers.resize(MOST);
     for (Comer& c : comers) c.away = !cfg.everyone && !wayBetween(c.actor, hero);
     fight(comers, hero);
+    if (g_after.on) showPicture(g_after.scene.data());
+    return g_after.on;
 }
 
 // No live fighting hand to hand: a blow that lands before the battle screen opens, or just after he ran, does
 // nothing. What is shot at him from farther off does.
 static int __fastcall hookHeroHit(void* self, void*, Attack* a, int cause) {
     void* man = manager();
+    if (g_after.on) return at<int>(at<void*>(self, 0x578), ST_HP);  // the field is not to be seen yet
     if (cfg.on && man && a && a->from)
         for (void* m = at<void*>(man, 8); m; m = at<void*>(m, ACT_NEXT))
             if ((u8*)m + ACT_CHAR == a->from && !excluded(at<int>(m, ACT_KIND)) &&

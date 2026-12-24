@@ -18,6 +18,7 @@
 #             clean     without the sparkles around the figure; flat does this too
 #             swim      the hero levitating, seen from behind and lying in the water; view and loop are not used
 #             tilt=25   with swim or flat: the head raised by 25 degrees
+#             sit       stays in this pose while being moved about (a flying chair)
 #             up=10     raise by 10 sprite pixels (somebody on a chair)
 #             room=420  only in this room, going before the same line without it
 #             size=80   draw at 80% (the combat sheets are drawn larger than the others)
@@ -110,7 +111,7 @@
 55 *         3:190 0,1,2,4,2,3,4,5  cels=0-0
 # Erasmus (QFG1)
 62 *         1:30  8                cels=0-3
-62 6200-6299 1:31  1m               up=12  room=420    # at home, in his chair
+62 *         1:31  1m               up=12  room=420  sit    # at home, in his chair, which moves about
 # Toro (QFG1)
 58 *         1:139 1,1m             cels=0-1  size=125
 # Bruno (QFG1)

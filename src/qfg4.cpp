@@ -451,14 +451,25 @@ const View* cleanView(int game, int number) {
 
 // The levitating hero seen from behind (QFG4 view 17), arms going out and up and back again. The pictures are put on
 // sheets of one size with the head always in the same place, so that he does not jump about when they are turned.
+// They will lie with the top to the right, so the head is replaced by one seen from the side which is upright then.
 const View* swimView() {
     static std::unique_ptr<View> made;
     static bool tried;
-    enum { FROM = 2, FIRST = 1, LAST = 5, W = 80, H = 82, ABOVE = 16 };  // room above the head for the arms
+    enum { FROM = 2, FIRST = 1, LAST = 5, W = 80, H = 82, ABOVE = 16, HEAD = 7, BACK = 2 };  // ABOVE: room above the head for the arms
     if (tried) return made.get();
     tried = true;
-    const View* v = cleanView(4, 17);
-    if (!v || (int)v->loops.size() <= FROM || v->loops[FROM].cels.size() <= LAST) return 0;
+    const View *v = cleanView(4, 17), *side = view(5);
+    if (!v || (int)v->loops.size() <= FROM || v->loops[FROM].cels.size() <= LAST || !side || side->loops[0].cels.empty()) return 0;
+    const Cel& face = side->loops[0].cels[0];  // he stands facing right
+    auto nearest = [&](const u8* want) {
+        int best = 0, least = 1 << 30;
+        for (int i = 0; i < 256; i++) {
+            int d = 0;
+            for (int k = 0; k < 3; k++) d += (v->pal[i][k] - want[k]) * (v->pal[i][k] - want[k]);
+            if (d < least && !v->clear[i]) best = i, least = d;
+        }
+        return best;
+    };
     Loop loop;
     loop.mirror = false;
     for (int n = FIRST; n <= LAST; n++) {
@@ -467,7 +478,8 @@ const View* swimView() {
         int top = s.h;
         for (int i = 0; i < s.w * s.h && i / s.w < 40; i++) {
             const u8* p = v->pal[s.px[i]];
-            if (s.px[i] == s.skip || p[0] <= 150 || p[1] <= 100 || p[2] >= 110) continue;
+            bool brown = p[0] > 150 && p[1] > 100 && p[2] < 60, blond = p[0] > 235 && p[1] > 200 && p[2] < 150;
+            if (s.px[i] == s.skip || !(brown || blond)) continue;  // not the hands, which are over his head at times
             xs.push_back(i % s.w);
             top = min(top, i / s.w);
         }
@@ -481,6 +493,19 @@ const View* swimView() {
             for (int x = 0; x < W; x++) {
                 int X = x - W / 2 + left, Y = y - ABOVE + top;
                 if (X >= 0 && Y >= 0 && X < s.w && Y < s.h) c.px[y * W + x] = s.px[Y * s.w + X];
+            }
+        for (int y = ABOVE - 2; y < ABOVE + HEAD; y++)
+            for (int x = W / 2 - 6; x < W / 2 + 7; x++) {
+                const u8* p = v->pal[c.px[y * W + x]];
+                if (p[0] > p[2] + 50) c.px[y * W + x] = (u8)c.skip;  // hair and skin, not the sleeves
+            }
+        // Pixels are 1.2 times as tall as wide, which turning swaps. Down in the face is to the right here, forwards is up.
+        for (int y = ABOVE - 4; y < ABOVE + HEAD + 1; y++)
+            for (int x = W / 2 - 6; x < W / 2 + 4; x++) {
+                int fx = BACK + (int)floor((ABOVE + HEAD + 0.5 - y) * 1.2), fy = (int)floor((x + 0.5 - (W / 2 - 5)) / 1.2);
+                if (fx < BACK || fx >= face.w || fy < 0 || fy >= HEAD || x < W / 2 - 5) continue;
+                int i = face.px[fy * face.w + fx];
+                if (i != face.skip && !side->clear[i]) c.px[y * W + x] = (u8)nearest(side->pal[i]);
             }
         loop.cels.push_back(c);
     }

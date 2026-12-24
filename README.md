@@ -18,7 +18,7 @@ the field, where arrows and spells from afar do hit him. Others who have noticed
 they are in the field (eight at most): fighters walk up from the distance and join in, archers stop where they can shoot.
 An archer he can walk to is reached by picking him; one there is no way to stays in the background, open to spells only.
 When only such are left and he has no spell for them, the fight is over and he is back in the field. The field stands still meanwhile, but those who ran up to him
-fall next to him. Winning, dying and running away are handed back
+fall next to him, out of sight, and lie there already when the field comes back. Winning, dying and running away are handed back
 to the game, which does the loot and the death screen itself.
 
 | Key | Action |
@@ -98,9 +98,9 @@ Walking, running and sneaking frames follow the distance covered, as in the old 
 `sprites.txt` sets how far one frame goes.
 
 Swimming, and floating in at Erasmus's house, is the levitation sprite without its sparkles, lying level with the
-head to the side he is going (`swim` in `sprites.txt`); when floating his head is
-raised by 25 degrees (`tilt=`). `flat`, `clean`, `up=` and `room=` are explained there too; Erasmus
-sits in his chair that way.
+head to the side he is going (`swim` in `sprites.txt`) and his face upright, seen from the side; to the left is the
+mirror image. When floating he is raised by 25 degrees (`tilt=`). `flat`, `clean`, `up=`, `room=` and `sit` are
+explained there too; Erasmus sits in his chair that way, also while it moves.
 
 ## Faces and running
 

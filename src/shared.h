@@ -16,6 +16,7 @@ inline int sideWidth() { return (g_w - 640) / 2; }  // what a wide picture has o
                          // width of the game's screen; the height is always 480
 // display.cpp, for the battle screen
 void freezeGame(bool on);               // stops the game's clock
+void hurryGame(int ms);                 // puts the game's clock forward
 void showPicture(const WORD* px);       // g_w x 480, 565 on screen, paced like a game frame
 void copyScreen(WORD* px);              // what the game last showed
 void toGamePoint(LPARAM b, int& x, int& y);
@@ -37,7 +38,7 @@ void victoryMusic();                    // and its ending
 
 // battle.cpp
 void installBattle(const char* dir, const char* ini);
-void battleTick();                      // called once per game frame
+bool battleTick();                      // called once per game frame; true = it has shown a picture instead of the game's
 
 extern int g_room;  // number of the room being shown (qfg5_2d.cpp)
 

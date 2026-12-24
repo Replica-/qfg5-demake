@@ -172,15 +172,18 @@ void freezeGame(bool on) {
     }
 }
 
+void hurryGame(int ms) { g_frozen -= ms; }
+
 HWND gameWindow() { return g_wnd; }
 
 static void frameDone() {
     static bool busy;
     if (!busy) {
         busy = true;
-        battleTick();  // may run a whole battle before it returns
+        bool shown = battleTick();  // may run a whole battle before it returns
         runTick();
         busy = false;
+        if (shown) return;
     }
     static LARGE_INTEGER freq, next;
     g_frames++;
