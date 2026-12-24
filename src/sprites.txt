@@ -19,6 +19,7 @@
 #             swim      the hero levitating, seen from behind and lying in the water; view and loop are not used
 #             tilt=25   with swim or flat: the head raised by 25 degrees
 #             sit       stays in this pose while being moved about (a flying chair)
+#             dress     QFG3's hero in the colours of QFG4's
 #             up=10     raise by 10 sprite pixels (somebody on a chair)
 #             room=420  only in this room, going before the same line without it
 #             size=80   draw at 80% (the combat sheets are drawn larger than the others)
@@ -27,8 +28,8 @@
 10 *         5   0,1,2,3,4,5,6,7
 10 1023      0   0,1,2,3,4,5,6,7   walk
 10 1044      0   0,1,2,3,4,5,6,7   walk
-10 1022      1   0,1,2,3,4,5,6,7   walk  step=8
-10 1083      1   0,1,2,3,4,5,6,7   walk  step=8
+10 1022      1   0,1,2,3,4,5,6,7   walk  step=11
+10 1083      1   0,1,2,3,4,5,6,7   walk  step=11
 10 1048-1049 2   0,1,2,3,4,5,6,7   walk
 10 1045      47  0,1,2,3,4,5,6,7
 10 1054-1055 48  0,1,2,3,4,5,6,7
@@ -87,11 +88,12 @@
 10 1001      43  0,1
 10 1002      43  2,3
 10 1110      43  0,1
-10 1021      22  0,0m   size=85
-10 1012-1013 22  1,1m   size=85
-10 1075      22  1,1m   size=85
-10 1084      22  1,1m   size=85
-10 1087-1088 22  1,1m   size=85
+# ready for a fight: sword in hand (QFG3), and an ordinary walk while he shifts about
+10 1021      3:38 0,1,2,0,2,3,0,1  cels=1-1  dress
+10 1012-1013 0   0,1,2,3,4,5,6,7   walk
+10 1075      0   0,1,2,3,4,5,6,7   walk
+10 1084      0   0,1,2,3,4,5,6,7   walk
+10 1087-1088 0   0,1,2,3,4,5,6,7   walk
 10 1107-1108 22  1,1m   size=85
 10 1003-1004 22  9,9m   size=85  cels=0-1
 10 1005-1006 22  1,1m   size=85
@@ -99,7 +101,7 @@
 10 1017      22  7,7m   size=85
 10 1057      22  8,8m   size=85
 10 1058      22  7,7m   size=85
-10 1018      22  11,11m size=85
+10 1018      3:6 0,1     cels=0-1  dress
 10 1056      22  5,5m   size=85
 10 1103-1104 22  5,5m   size=85
 10 1050-1051 22  5,5m   size=85

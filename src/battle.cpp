@@ -58,10 +58,11 @@ static TakeHitFn origHeroHit;
 typedef void(__fastcall* MarkDirtyFn)(void* view, void* edx, const RECT* r);
 static MarkDirtyFn origMarkDirty;
 
-static struct { bool on, trace, everyone, noWay; int might, excluded[16], excludedCount; DWORD grace; double close; } cfg;
+static struct { bool on, trace, everyone, noWay, noBows, soon; int might, excluded[16], excludedCount; DWORD grace; double close; int health; DWORD delay; } cfg;
 static bool g_drawing;       // our own model drawing must not touch the room's repaint list
 static DWORD g_quietUntil;   // no battle before this, after running away
-static DWORD g_firstSeen;
+static DWORD g_firstSeen, g_lastSeen;  // since when, and until when, someone has been at him
+static std::map<void*, DWORD> g_struck;  // monster -> when it last struck at him in the field
 static std::map<void*, DWORD> g_seen;  // monster -> when it last went for the hero
 
 static int stat(void* stats, int i) { return call1<int>(stats, 0x28, i); }
@@ -147,6 +148,13 @@ static void impact(int weapon, int material) {
     playGameSound(((const u16*)0x556178)[(row * 5 + material) * 4 + rnd(4)]);
 }
 
+static bool onlyFromAfar(const Moves& m) {
+    if (m.attack[0] < 0) return false;
+    for (int a : m.attack)
+        if (a >= 0 && !fromAfar(m.kind, a)) return false;
+    return true;
+}
+
 static bool shootsFromAfar(const Moves& m) {
     for (int a : m.attack)
         if (fromAfar(m.kind, a)) return true;
@@ -165,6 +173,7 @@ struct Foe {
     Act act;
     int anim;                // of ATTACK or SHOOT
     bool archer;             // holds a bow: never comes near
+    bool ranged;             // that, or it has nothing but spells: comes near only when nobody is left to fight hand to hand
     double gap;              // how much farther off than arm's length it is in the field: it walks up, or he to it
     double came;             // the gap in the field when the fight began
     RECT wasRect;            // where it was drawn there
@@ -172,8 +181,8 @@ struct Foe {
     bool away;               // there is no way to it, so it shoots from the background
     DWORD joins;             // has not noticed the fight before this
     double nearness, size;   // 0 = at its place, 1 = right in front of the hero; height at its place
-    double aside;            // in front, but 1 = beside the one the hero is fighting
     DWORD since, next;       // start of the present action, time of the next attack
+    DWORD hitAt;             // when the hero last hit it
     bool struck, swished;
     RECT box;                // on screen
     Attack last;             // the blow that killed it
@@ -442,7 +451,7 @@ struct Note { int x, y; DWORD born; char s[16]; COLORREF c; };
 // An arrow or spell on its way to the hero.
 struct Shot { int foe; DWORD born; double x, y; bool magic, fire, stopped; };
 enum { STEP_IN = 450, SWING_TIME = 700, BLOW_LANDS = 860, SHOT_LEAVES = 650, SHOT_FLIES = 800, GUARD_FROM = 50, GUARD_TO = 450, SHOTS_APART = 1300 };
-enum { NOTE_X = 205, NOTE_Y = 200, PANEL_X = 234, PANEL_Y = 134 };  // above the hero; in QFG3's 320x200
+enum { NOTE_X = 205, NOTE_Y = 230, LOWER = 30, PANEL_X = 234, PANEL_Y = 134 };  // LOWER: the hero stands this much lower than in QFG3
 static const double WALKS = 6;  // of the field's units in a second, as the invaders do there
 static const double CLOSE = 0.95;  // how near two must be for a hand weapon to reach
 
@@ -453,6 +462,8 @@ struct Battle {
     bool shield, sword, knows[4];  // sword: draw him with one; QFG3 only has that with a shield
     int target, killer, aim;  // aim: whom the present move is meant for
     bool chosen;              // by the player
+    int front, blows;         // who stands within reach of him, sword to sword (-1 = nobody), and how often it has struck from there
+    bool swap;                // it may let another one have its turn
     bool casting;             // the number pad works the spell panel instead of the weapon panel
     Move move, queued;
     DWORD since, now, lastFoeAttack, lastShot;
@@ -475,37 +486,83 @@ struct Battle {
         notes.push_back(n);
     }
 
+    bool fighters() {  // is anybody left who fights hand to hand?
+        for (Foe& f : foes)
+            if (here(f) && !f.ranged && !f.away) return true;
+        return false;
+    }
+
+    // The hero can get at those who shoot only when they stand alone.
+    bool reached(const Foe& f) { return f.ranged && !f.away && f.gap <= 0 && &f - &foes[0] == target && !fighters(); }
+
     bool walks(const Foe& f) {
-        return f.act < DYING && !f.away && f.gap > (f.archer && &f - &foes[0] != target ? f.range : 0);
+        return f.act < DYING && !f.away && f.gap > (f.ranged && (&f - &foes[0] != target || fighters()) ? f.range : 0);
     }
 
     bool here(const Foe& f) { return f.act < DYING && (int)(now - f.joins) >= 0; }
 
-    bool canCast() {
-        for (int i = 0; i < 4; i++)
-            if (knows[i] && mp >= g_spells[i].cost) return true;
-        return false;
-    }
-
-    // Those he can neither walk up to nor cast at are no reason to stay; they are left to the field.
     int alive() {
         int n = 0;
-        bool cast = canCast() || !shots.empty() || (move >= BOLT && move <= LIGHTNING);
-        for (Foe& f : foes) n += here(f) && (!f.away || cast);
+        for (Foe& f : foes) n += here(f);
         return n;
     }
 
+    // Only such are left as there is no way to: it is up to him to leave, and nobody can stop him.
+    bool stuck() {
+        for (Foe& f : foes)
+            if (here(f) && !f.away) return false;
+        return alive() > 0;
+    }
+
     void retarget() {
-        if (here(foes[target]) && !foes[target].away) return;
+        bool guarded = fighters();  // the shooters are behind the others
+        if (here(foes[target]) && !foes[target].away && (chosen || !guarded || !foes[target].ranged)) return;
         int best = -1;
         for (int i = 0; i < (int)foes.size(); i++)
-            if (here(foes[i]) && !foes[i].away && (best < 0 || foes[i].gap < foes[best].gap)) best = i;
+            if (here(foes[i]) && !foes[i].away && (!guarded || !foes[i].ranged) && (best < 0 || foes[i].gap < foes[best].gap)) best = i;
         if (here(foes[target]) && (chosen || best < 0)) return;  // he may aim a spell at one out of reach
         chosen = false;
         if (best < 0)
             for (int i = 0; i < (int)foes.size(); i++)
                 if (here(foes[i])) best = i;
         if (best >= 0) target = best;
+    }
+
+    bool canStepUp(const Foe& f) { return here(f) && !f.ranged && !f.away && f.gap <= 0; }
+
+    void stepUp(int i) {
+        if (cfg.trace) logf("battle: %d steps up in place of %d", i, front);
+        front = i;
+        blows = 0;
+        swap = false;
+    }
+
+    // One of those who fight hand to hand stands within reach of the hero and stays there; only from there can it strike.
+    // Between two blows it may change places with one that waits. Whom the player picks comes to the front.
+    void line() {
+        bool striking = move == SWING || move == THRUST || queued == SWING || queued == THRUST;
+        if (front >= 0 && !canStepUp(foes[front])) front = -1;
+        if (front < 0) {
+            int best = -1;
+            for (int i = 0; i < (int)foes.size(); i++)
+                if (canStepUp(foes[i]) && (best < 0 || i == target || (best != target && (int)(foes[i].next - foes[best].next) < 0))) best = i;
+            if (best >= 0) stepUp(best);
+        } else if (foes[front].act != ATTACK) {
+            if (target != front && chosen && canStepUp(foes[target])) stepUp(target);
+            else if (swap && !striking) {
+                std::vector<int> waiting;
+                for (int i = 0; i < (int)foes.size(); i++)
+                    if (i != front && canStepUp(foes[i]) && foes[i].act == READY) waiting.push_back(i);
+                swap = false;
+                if (!waiting.empty()) {
+                    bool his = target == front;
+                    stepUp(waiting[rnd((int)waiting.size())]);
+                    if (his) target = front, chosen = false;
+                }
+            }
+        }
+        // He faces whoever is before him, unless he has chosen or is fighting somebody else.
+        if (front >= 0 && target != front && !chosen && !striking && foes[target].nearness < CLOSE) target = front;
     }
 
     static void act(Foe& f, Act a, DWORD now) {
@@ -526,8 +583,11 @@ struct Battle {
             if (now - since > (DWORD)g_moveTime[move] / 2) queued = m;
             return;
         }
-        if (!reaches(m) && foes[target].away) {
-            note(NOTE_X, NOTE_Y, RGB(230, 230, 230), "Out of reach");
+        if (!reaches(m) && front >= 0 && foes[target].ranged) {  // the one before him, not the archer behind it
+            target = front;
+            chosen = false;
+        }
+        if (!reaches(m) && (foes[target].away || (foes[target].ranged && fighters()))) {
             queued = IDLE;
             return;
         }
@@ -631,6 +691,7 @@ struct Battle {
         a.damage *= cfg.might;
         f.hp -= a.damage;
         f.last = blow;
+        f.hitAt = now;
         note(x, y, RGB(255, 210, 80), "%d", a.damage);
         const Cries& cry = cries(at<int>(f.model, MDL_NUMBER));
         if (f.hp <= 0) oneOf(cry.death, cry.deathCount);
@@ -639,7 +700,7 @@ struct Battle {
             f.hp = 0;
             act(f, DYING, now);
             retarget();
-        } else if (f.act != ATTACK || a.damage * 5 > f.hpMax) {
+        } else if (f.act != ATTACK || a.damage * 2 > f.hpMax) {  // a blow it has begun is only stopped by a heavy one
             act(f, HURT, now);
         }
     }
@@ -727,6 +788,7 @@ struct Battle {
     void step() {
         fly();
         retarget();
+        line();
         // hero
         DWORD t = now - since;
         if (move != IDLE && move != FALL) {
@@ -742,7 +804,7 @@ struct Battle {
             }
             if (t > (DWORD)g_moveTime[move]) {
                 if (move == FLEE) {
-                    if (rnd(100) < 60 + stat(stats, STAT_AGI) / 12) state = FLED;
+                    if (stuck() || rnd(100) < 60 + stat(stats, STAT_AGI) / 12) state = FLED;
                     else note(NOTE_X, NOTE_Y, RGB(230, 230, 230), "Cut off");
                 }
                 move = IDLE;
@@ -767,25 +829,23 @@ struct Battle {
             // Hand to hand fighters walk up. Archers stay where they can shoot from until he goes for one of them.
             if (walks(f)) {
                 f.gap = max(0.0, f.gap - WALKS * dt / 1000);
-                if (!f.gap && cfg.trace) logf("battle: %d has %s", i, f.archer ? "been reached" : "arrived");
+                if (!f.gap && cfg.trace) logf("battle: %d has %s", i, f.ranged ? "been reached" : "arrived");
             }
-            // The one he fights stands before him; another comes up beside it only for as long as a blow takes.
-            double want = !f.away && f.gap <= 0 && (i == target || (f.act == ATTACK && a < BLOW_LANDS + 250u)) ? 1 : 0, step = dt / (double)STEP_IN;
-            double aside = i == target ? 0 : 1;
-            if (f.nearness <= 0) f.aside = aside;
-            else f.aside = aside > f.aside ? min(aside, f.aside + step) : max(aside, f.aside - step);
+            // The one at the front stands before him, or when those are all beaten the shooter he goes for.
+            double want = i == front || reached(f) ? 1 : 0, step = dt / (double)STEP_IN;
+            if (f.ranged && !f.away && f.gap < f.range && fighters()) f.gap = min(f.range, f.gap + WALKS * dt / 1000);  // another fighter has come: back again
             if (f.act < DYING) f.nearness = want > f.nearness ? min(want, f.nearness + step) : max(want, f.nearness - step);
             if (f.act == READY && state == GOING && now > f.next && now - lastShot > SHOTS_APART && f.archer && f.gap <= f.range) {
                 lastShot = now;
                 f.anim = ARCHER_SHOOTS;
                 act(f, SHOOT, now);
-            } else if (f.act == READY && !f.archer && (f.gap <= 0 || f.away) && !busy && state == GOING && now > f.next && now - lastFoeAttack > 500) {
+            } else if (f.act == READY && !f.archer && (f.gap <= (f.ranged ? f.range : 0) || f.away) && !busy && state == GOING && now > f.next && now - lastFoeAttack > 500) {
                 int n = 0;
                 while (n < 4 && f.moves->attack[n] >= 0) n++;
                 f.anim = n ? f.moves->attack[rnd(n)] : -1;
                 bool afar = fromAfar(f.moves->kind, f.anim);
                 if (f.away && !afar) continue;
-                if (!afar && i == target && f.nearness < CLOSE) continue;  // still on its way
+                if (!afar && (i != front || f.nearness < 1)) continue;  // out of reach
                 if (afar) lastShot = now;
                 act(f, afar ? SHOOT : ATTACK, now);
                 busy = !afar;
@@ -818,9 +878,12 @@ struct Battle {
                     act(f, READY, now);
                     lastFoeAttack = now;
                     f.next = now + 900 + rnd(1400);
+                    blows++;
+                    swap = rnd(100) < 60 && (!chosen || blows > 2);
                 }
             } else if ((f.act == HURT && a > 450) || (f.act == DODGE && a > 450)) {
                 act(f, READY, now);
+                if (i == front && (int)(f.next - now) > 60) f.next = now + 60;  // strikes back
             } else if (f.act == DYING && a > 1300) {
                 act(f, DEAD, now);
             }
@@ -847,7 +910,7 @@ struct Battle {
         d *= off;
         // Whoever fights hand to hand comes right up to the hero, face to face as in QFG3: a little larger, to his right.
         double n = f.nearness * f.nearness * (3 - 2 * f.nearness);
-        x += (340 + 135 * f.aside - x) * n;
+        x += (340 - x) * n;
         y += (388 - f.lift * 1.4 - y) * n;
         d /= 1 + (max(1.0, min(1.6, 240 / max(1.0, f.size))) - 1) * n;
         if (f.act == READY && walks(f) && f.moves->walk >= 0) anim = f.moves->walk, t = fmod(now / 850.0, 1.0);
@@ -860,11 +923,12 @@ struct Battle {
         } else if (f.act == HURT) anim = f.moves->hurt, t = a / 0.45;
         else if (f.act == DODGE) anim = f.moves->dodge, t = a / 0.45;
         else if (f.act == DYING) anim = f.moves->death, t = a / 1.1;
+        if (f.act == ATTACK && anim < 0) x -= 45 * sin(max(0.0, min(1.0, (a * 1000 - STEP_IN) / SWING_TIME)) * 3.14159);
         if (f.act == DODGE && anim < 0) x += 30 * sin(min(1.0, a / 0.45) * 3.14159);
         if (f.act == HURT && anim < 0) y -= 12 * sin(min(1.0, a / 0.45) * 3.14159);
         if (anim < 0) anim = f.moves->ready;
         if (!drawModel(f, x, y, d, anim, t, true)) return;
-        if (f.act == HURT && a < 0.3) stand(553, 2 + (now & 1), min(3, (int)(a * 14)), (f.box.left + f.box.right) / 4.0, (f.box.top * 2 + f.box.bottom) / 7.2, 1.5);
+        if (f.hitAt && f.act < DYING && now - f.hitAt < 300) stand(553, 2 + (now & 1), min(3, (int)((now - f.hitAt) * 0.014)), (f.box.left + f.box.right) / 4.0, (f.box.top * 2 + f.box.bottom) / 7.2, 1.5);
         if (foes.size() > 1 && f.act < DYING) {
             int cx = (f.box.left + f.box.right) / 2, top = max(4, (int)f.box.top - 12);
             int half = max(10, (int)(25 / off));
@@ -880,7 +944,7 @@ struct Battle {
     }
 
     void drawShot(const Shot& s) {
-        double p = (now - s.born) / (double)SHOT_FLIES, tx = 215, ty = 235, dx = tx - s.x, dy = ty - s.y, x, y, size;
+        double p = (now - s.born) / (double)SHOT_FLIES, tx = 215, ty = 235 + LOWER, dx = tx - s.x, dy = ty - s.y, x, y, size;
         if (s.stopped) {  // up and away
             double q = (p - 1) * SHOT_FLIES / 350;
             x = tx + 130 * q, y = ty - 190 * q + 60 * q * q, dx = cos(q * 9), dy = sin(q * 9), size = 1 - 0.5 * q;
@@ -898,7 +962,7 @@ struct Battle {
 
     void drawHero() {
         int view = sword ? 23 : 24, loop = 0, n = 0;
-        double x = 100, y = 149, t =  // where QFG3 has him
+        double x = 100, y = 149 + LOWER / 2.4, t =  // where QFG3 has him, but lower
              move == IDLE ? 0 : min(0.999, (now - since) / (double)max(1, g_moveTime[move]));
         switch (move) {
         case SWING: loop = 1; break;
@@ -919,10 +983,10 @@ struct Battle {
             const Spell& s = g_spells[move - BOLT];
             Foe& f = foes[aim];
             double p = (t - 0.5) / 0.35, tx = (f.box.left + f.box.right) / 4.0, ty = (f.box.top * 2 + f.box.bottom) / 7.2;
-            if (p > 0 && p < 1) stand(22, s.loop, now / 70 % (s.loop == 0 ? 3 : 1), 140 + (tx - 140) * p, 75 + (ty - 75) * p, 1.6 - p * 0.6);
+            if (p > 0 && p < 1) stand(22, s.loop, now / 70 % (s.loop == 0 ? 3 : 1), 140 + (tx - 140) * p, 75 + LOWER / 2.4 + (ty - 75 - LOWER / 2.4) * p, 1.6 - p * 0.6);
             else if (p >= 1) stand(22, s.burst, min(4, (int)((t - 0.85) / 0.15 * 4)), tx, ty, 1.5);
         }
-        if (move == HIT && t < 0.7) stand(553, 3, (int)(t * 5), 114, 87, 2);
+        if (move == HIT && t < 0.7) stand(553, 3, (int)(t * 5), 114, 87 + LOWER / 2.4, 2);
     }
 
     static void bar(double x, double y, int v, int vmax) {
@@ -1000,8 +1064,8 @@ struct Battle {
         std::vector<int> v = byNearness();
         for (int k = (int)v.size() - 1; k >= 0; k--)
             if (here(foes[v[k]]) && PtInRect(&foes[v[k]].box, p)) {
+                if (target != v[k]) chosen = true;
                 target = v[k];
-                chosen = true;
                 return order(SWING);
             }
     }
@@ -1213,8 +1277,8 @@ static void fight(std::vector<Comer>& comers, void* hero) {
     b.hero = hero;
     b.who = (u8*)hero + ACT_CHAR;
     b.stats = at<void*>(heroData(), 0x80);
-    b.hp = at<int>(b.stats, ST_HP);
-    b.hpMax = max(1, at<int>(b.stats, ST_HPMAX));
+    b.hp = at<int>(b.stats, ST_HP) * cfg.health / 100;  // more than in the field, and back to the same share of it afterwards
+    b.hpMax = max(1, at<int>(b.stats, ST_HPMAX) * cfg.health / 100);
     b.sp = at<int>(b.stats, ST_SP);
     b.spMax = maxSp(b.stats);
     b.mp = at<int>(b.stats, ST_MP);
@@ -1238,6 +1302,9 @@ static void fight(std::vector<Comer>& comers, void* hero) {
     freezeGame(true);
     b.now = b.since = b.lastFoeAttack = b.lastShot = GetTickCount();
     b.target = b.killer = b.aim = 0;
+    b.front = -1;
+    b.blows = 0;
+    b.swap = false;
     b.casting = b.chosen = false;
     b.move = b.queued = IDLE;
     b.landed = b.swished = false;
@@ -1267,7 +1334,8 @@ static void fight(std::vector<Comer>& comers, void* hero) {
         f.wasHidden = at<int>(f.model, MDL_HIDDEN);
         f.next = b.now + 1200 + rnd(1200);
         f.since = b.now;
-        f.archer = f.moves->kind == ARCHER && showsPart(skel, ARCHER_BOW);
+        f.archer = !cfg.noBows && f.moves->kind == ARCHER && showsPart(skel, ARCHER_BOW);
+        f.ranged = f.archer || onlyFromAfar(*f.moves);
         f.gap = c.gap <= cfg.close ? 0 : c.gap;
         f.came = c.gap;
         f.wasRect = at<RECT>(f.model, MDL_RECT);
@@ -1284,6 +1352,7 @@ static void fight(std::vector<Comer>& comers, void* hero) {
     }
     bool any = false;
     for (Foe& f : b.foes) any = any || !f.away;
+    if (cfg.trace) logf("battle: hero begins with %d of %d", b.hp, b.hpMax);
     if (any) {
         combatMusic();
         placeFoes(b);
@@ -1321,6 +1390,7 @@ static void fight(std::vector<Comer>& comers, void* hero) {
     for (Foe& f : b.foes) beaten += f.hp <= 0;
     if (any && !beaten && b.state != Battle::QUIT) fade(scene, field);
     freezeGame(false);
+    b.hp = min((b.hp * 100 + cfg.health - 1) / cfg.health, at<int>(b.stats, ST_HP));
     if (wasArm && !at<void*>(inventory(), INV_ARM)) call2<void>(inventory(), 0x00, (int)wasArm, 1);
     static const char* const names[] = {"going", "won", "lost", "fled", "quit"};
     logf("battle: %s, hero health %d stamina %d mana %d", names[b.state], b.hp, b.sp, b.mp);
@@ -1374,6 +1444,11 @@ static void finishFight() {
 
 enum { HEARS = 45, FARTHEST = 80 };  // how far off the noise of a fight is heard, and who is too far away to matter
 
+static bool holdsBow(void* actor) {
+    void *model = at<void*>(actor, ACT_MODEL), *skel = model ? at<void*>(model, MDL_SKELETON) : 0;
+    return skel && !cfg.noBows && at<int>(model, MDL_NUMBER) == ARCHER && showsPart(skel, ARCHER_BOW);
+}
+
 bool battleTick() {
     void *e = engine(), *man = manager();
     if (!cfg.on || !e || !man || !heroData() || !inventory()) return g_after.on = false;
@@ -1384,7 +1459,8 @@ bool battleTick() {
         g_firstSeen = 0;
         return false;
     }
-    // A fight begins when someone who is after him has come close. Whoever else has noticed him, or may, comes along.
+    // A fight begins when someone who fights hand to hand has reached him, and a moment later. Archers do not begin one.
+    // Whoever else has noticed him, or may, comes along.
     std::vector<Comer> comers;
     std::map<void*, DWORD> seen;
     DWORD now = GetTickCount();
@@ -1397,21 +1473,27 @@ bool battleTick() {
         else if (before != g_seen.end() && now - before->second < 5000) seen[m] = before->second;  // they take turns
         bool aware = attacks || seen.count(m) || at<int>(m, ACT_AWARE) & ~1;
         double gap = distance(m, hero);
-        if (aware && gap <= cfg.close) begin = true;
+        auto struck = g_struck.find(m);
+        if (aware && !holdsBow(m) && (gap <= (cfg.soon ? 60 : cfg.close) || (struck != g_struck.end() && now - struck->second < 1500))) begin = true;
         if (!aware && (at<int>(m, ACT_ALERT) < 4 || gap > HEARS)) continue;
         if (at<int>(at<void*>(m, ACT_MODEL), MDL_HIDDEN) || gap > FARTHEST) continue;
         Comer c = {m, cfg.everyone ? 0 : gap, false, aware || cfg.everyone, (at<int>(m, ACT_AWARE) & CAN_AIM) == CAN_AIM};
         comers.push_back(c);
     }
     g_seen.swap(seen);
-    if (!begin || (int)(now - g_quietUntil) < 0) {
+    if (begin) g_lastSeen = now;
+    if ((int)(now - g_quietUntil) < 0 || now - g_lastSeen > 1000) {  // got away from them
         g_firstSeen = 0;
         return false;
     }
-    if (!g_firstSeen) g_firstSeen = now | 1;
-    if (now - g_firstSeen < 300) return false;
+    if (!g_firstSeen) {
+        g_firstSeen = now | 1;
+        if (cfg.trace) logf("battle: reached, begins in %lu ms", cfg.delay);
+    }
+    if (!begin || now - g_firstSeen < cfg.delay) return false;
     g_firstSeen = 0;
     g_seen.clear();
+    g_struck.clear();
     std::stable_sort(comers.begin(), comers.end(), [](const Comer& a, const Comer& b) { return a.aware != b.aware ? a.aware : a.gap < b.gap; });
     if (comers.size() > MOST) comers.resize(MOST);
     for (Comer& c : comers) c.away = !cfg.everyone && !wayBetween(c.actor, hero);
@@ -1428,8 +1510,10 @@ static int __fastcall hookHeroHit(void* self, void*, Attack* a, int cause) {
     if (cfg.on && man && a && a->from)
         for (void* m = at<void*>(man, 8); m; m = at<void*>(m, ACT_NEXT))
             if ((u8*)m + ACT_CHAR == a->from && !excluded(at<int>(m, ACT_KIND)) &&
-                (at<int>(m, ACT_SIDE) || distance(m, engine() ? at<void*>(engine(), ENG_HERO) : m) <= cfg.close + 4))
+                (at<int>(m, ACT_SIDE) || (!holdsBow(m) && distance(m, engine() ? at<void*>(engine(), ENG_HERO) : m) <= cfg.close + 7))) {
+                if (!at<int>(m, ACT_SIDE)) g_struck[m] = GetTickCount();
                 return at<int>(at<void*>(self, 0x578), ST_HP);
+            }
     return origHeroHit(self, 0, a, cause);
 }
 
@@ -1446,11 +1530,17 @@ void installBattle(const char*, const char* ini) {
     for (char* p = strtok_s(list, ", ", &ctx); p && cfg.excludedCount < 16; p = strtok_s(0, ", ", &ctx))
         cfg.excluded[cfg.excludedCount++] = atoi(p);
     cfg.grace = 1000 * GetPrivateProfileIntA("battle", "FleeSeconds", 8, ini);
-    cfg.close = max(2, min(40, (int)GetPrivateProfileIntA("battle", "CloseDistance", 8, ini)));
+    cfg.close = max(1, min(40, (int)GetPrivateProfileIntA("battle", "CloseDistance", 2, ini)));
+    cfg.health = max(100, min(1000, (int)GetPrivateProfileIntA("battle", "HeroHealth", 200, ini)));
+    char delay[16];
+    GetPrivateProfileStringA("battle", "StartDelay", "0", delay, sizeof delay, ini);
+    cfg.delay = (DWORD)(1000 * max(0.0, min(20.0, atof(delay))));
     cfg.trace = getenv("QFG5_TRACE") != 0;
     const char* might = getenv("QFG5_MIGHT");  // for tests: the hero hits this many times as hard
     cfg.everyone = getenv("QFG5_EVERYONE") != 0;  // for tests: one attacker brings all the others in the room
     cfg.noWay = getenv("QFG5_NOWAY") != 0;  // for tests: archers farther off cannot be reached
+    cfg.soon = getenv("QFG5_SOON") != 0;  // for tests: a fight begins from far off
+    cfg.noBows = getenv("QFG5_NOBOWS") != 0;  // for tests: archers fight hand to hand
     cfg.might = might ? max(1, atoi(might)) : 1;
     static const u8 heroCode[] = {0x83, 0xEC, 0x10, 0x53, 0x8B, 0x5C, 0x24, 0x18};
     static const u8 floorCode[] = {0x53, 0x56, 0x8B, 0xF1, 0x57};

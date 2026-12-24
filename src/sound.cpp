@@ -181,7 +181,7 @@ static void* __fastcall hookSound(void* self, void*, int number, int streamed) {
 
 void installSound(const char* ini) {
     char v[8];
-    g_silent = GetEnvironmentVariableA("QFG5_HEADLESS", v, sizeof v) && v[0] == '1';
+    g_silent = GetEnvironmentVariableA("QFG5_HEADLESS", v, sizeof v) && v[0] == '1' && !getenv("QFG5_TESTSOUND");
     g_on = GetPrivateProfileIntA("battle", "Sound", 1, ini) != 0;
     GetPrivateProfileStringA("battle", "QFG3Folder", "D:\\Games\\Quest for Glory 3", g_folder, MAX_PATH, ini);
     g_trace = getenv("QFG5_TRACE") != 0;

@@ -13,11 +13,14 @@ Settings are in `dist\qfg5_2d.ini` (`Enabled=0` under `[sprites]` keeps everythi
 
 ## Battles
 
-A fight begins when a monster that is after the hero has come close (`CloseDistance` in `[battle]`). Until then he stays in
+A fight begins as soon as a monster that fights hand to hand has reached the hero (`StartDelay` in `[battle]` adds seconds)
+(`CloseDistance`); an archer alone does not begin one. Until then he stays in
 the field, where arrows and spells from afar do hit him. Others who have noticed him, or hear the fight, come along as
 they are in the field (eight at most): fighters walk up from the distance and join in, archers stop where they can shoot.
-An archer he can walk to is reached by picking him; one there is no way to stays in the background, open to spells only.
-When only such are left and he has no spell for them, the fight is over and he is back in the field. The field stands still meanwhile, but those who ran up to him
+He has twice as much health there (`HeroHealth=200`), and goes back to the field with the share that is left.
+Archers, and monsters with nothing but spells, stay back for as long as anybody is left who fights hand to hand. After that
+the one he picks comes within reach, if there is a way to it in the field. Those there is no way to can only be hit by
+spells; when nobody else is left the fight goes on until he leaves it with Escape, which then always works. The field stands still meanwhile, but those who ran up to him
 fall next to him, out of sight, and lie there already when the field comes back. Winning, dying and running away are handed back
 to the game, which does the loot and the death screen itself.
 
@@ -42,9 +45,10 @@ panel, which shows either the weapons or the spells:
 | 6 | | run away |
 | 8, 2 | next, previous monster (not in QFG3) | the same |
 
-Or click the panel (its middle switches between weapons and spells); clicking a monster picks it and slashes. The monster he is fighting comes right up to him, and hand
-weapons reach nobody farther off: a slash ordered too early waits until they stand face to face. When you pick another,
-the first steps back. The others come up beside it to strike: parry or dodge then. Spells and shots work from afar. Archers stay back and shoot; parry or dodge in the last half second before the arrow (or
+Or click the panel (its middle switches between weapons and spells); clicking a monster picks it and slashes. One of the monsters that fight hand to hand stands
+within reach of him and stays there, and only from there can it strike; between two blows it may change places with one
+that waits. When you pick another it comes to the front. Hand weapons reach nobody farther off: a slash ordered too early
+waits until they stand face to face. Spells and shots work from afar. Archers stay back and shoot; parry or dodge in the last half second before the arrow (or
 spell) arrives, not earlier, to stop it.
 The hero draws his best weapon by himself. Damage and armour come from the game's own code, spell damage
 does not. `[battle]` in `dist\qfg5_2d.ini` turns the screen off, or leaves chosen monsters to the

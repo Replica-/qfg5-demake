@@ -55,7 +55,7 @@ void logf(const char* fmt, ...) {
 // ---- which sprite for which animation ------------------------------------------------------
 struct Rule {
     int game, view, loop[8], celFrom, celTo;
-    bool flip[8], walk, centre, flat, clean, swim, sit;
+    bool flip[8], walk, centre, flat, clean, swim, sit, dress;
     double up;          // sprite pixels to raise it by, for somebody on a chair
     double tilt;        // lying flat: how far the head is raised, in radians
     double size, step;  // step: sprite pixels covered per frame of a walk
@@ -109,6 +109,7 @@ static bool parseRule(char* line, int lineNo) {
         else if (sscanf_s(o, "room=%d", &x) == 1) a0 += x * ROOM, a1 += x * ROOM;
         else if (!strcmp(o, "clean")) r.clean = true;
         else if (!strcmp(o, "sit")) r.sit = true;
+        else if (!strcmp(o, "dress")) r.dress = true;
         else if (sscanf_s(o, "cels=%d-%d", &x, &y) == 2) r.celFrom = x, r.celTo = y;
         else if (sscanf_s(o, "size=%d", &x) == 1) r.size = x / 100.0;
         else if (sscanf_s(o, "step=%d", &x) == 1 && x > 0) r.step = x;
@@ -197,7 +198,7 @@ struct Placed {
     const qfg4::View* view;
     const qfg4::Cel* cel;
     double left, top, sx, sy;  // screen position and size of one sprite pixel
-    bool flip, flat;
+    bool flip, flat, dress;
     double hx, hy;  // lying flat: where the head points, to the right and up the screen
     int side;       // the same: -1 = mirrored, head to the left
     RECT rect;
@@ -258,6 +259,7 @@ static bool place(void* m, State& s, Placed& p) {
 
     p.view = r.swim ? qfg4::swimView() : r.clean ? qfg4::cleanView(r.game, r.view) : qfg4::viewOf(r.game, r.view);
     p.flat = r.flat;
+    p.dress = r.dress;
     // Always across the screen, level unless tilted, head to the side he is going; straight up or down keeps the side he
     // had. On the move the way he goes decides, since he turns more slowly than he sets off. To the left is the mirror image.
     double side = -sin(s.sector * 0.78539816339744831), way = hypot(s.way[0], s.way[1]);
@@ -404,9 +406,17 @@ static void __fastcall hookDraw(void* m, void*) {
         }
     }
     u16 ramp[256];
+    auto dressed = [&](int i, int c) {  // QFG3's green trousers and brown waistcoat in the colours of QFG4's
+        const u8* q = p.view->pal[i];
+        int R = q[0], G = q[1], B = q[2];
+        if (!p.dress) return (int)q[c];
+        if (G >= R && R > B * 3 / 2) return c == 0 ? R : c == 1 ? G * 6 / 5 : G * 13 / 10;
+        if (R > G * 7 / 5 && G > B && R < 165) return c == 0 ? R * 13 / 10 : c == 1 ? G * 21 / 20 : B * 11 / 10;
+        return (int)q[c];
+    };
     for (int i = 0; i < 256; i++) {
-        int R = (int)(p.view->pal[i][0] * s.light), G = (int)(p.view->pal[i][1] * s.light);
-        int B = (int)(p.view->pal[i][2] * s.light);
+        int R = (int)(dressed(i, 0) * s.light), G = (int)(dressed(i, 1) * s.light);
+        int B = (int)(dressed(i, 2) * s.light);
         ramp[i] = (u16)(is555 ? (R >> 3) << 10 | (G >> 3) << 5 | B >> 3 : (R >> 3) << 11 | (G >> 2) << 5 | B >> 3);
     }
     for (int y = p.rect.top; y < p.rect.bottom; y++) {

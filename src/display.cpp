@@ -176,6 +176,21 @@ void hurryGame(int ms) { g_frozen -= ms; }
 
 HWND gameWindow() { return g_wnd; }
 
+// For films of a test game: 30 pictures a second in the file QFG5_RECORD names, each after the time of day it was shown.
+static void record(const WORD* px) {
+    static const char* path = getenv("QFG5_RECORD");
+    static FILE* f = path ? fopen(path, "wb") : 0;
+    static double last;
+    if (!f || !px) return;
+    FILETIME t;
+    GetSystemTimePreciseAsFileTime(&t);
+    double now = (((ULONGLONG)t.dwHighDateTime << 32 | t.dwLowDateTime) - 116444736000000000ULL) / 1e7;
+    if (now - last < 0.031) return;
+    last = now;
+    fwrite(&now, sizeof now, 1, f);
+    fwrite(px, 2, g_w * H, f);
+}
+
 static void frameDone() {
     static bool busy;
     if (!busy) {
@@ -199,6 +214,7 @@ static void frameDone() {
         }
         if (bar || g_lastShown == withBar) g_lastShown = bar ? withBar : 0;
     }
+    record(!g_frozenAt && g_lastShown ? g_lastShown : g_front);
     if (!opt.headless || opt.testW) present(!g_frozenAt && g_lastShown ? g_lastShown : g_front);
     if (opt.maxFps <= 0) return;
     LARGE_INTEGER now;
@@ -492,6 +508,7 @@ typedef HRESULT(WINAPI* CreateBufferFn)(void* self, DWORD* desc, void** out, voi
 static CreateBufferFn origCreateBuffer;
 static HRESULT WINAPI hCreateSoundBuffer(void* self, DWORD* desc, void** out, void* outer) {
     desc[1] &= ~0xC000u;  // DSBCAPS_GLOBALFOCUS | DSBCAPS_STICKYFOCUS
+    if (getenv("QFG5_TESTSOUND") && !(desc[1] & 1)) desc[1] |= 0x8000;  // to record one: heard all the same
     return origCreateBuffer(self, desc, out, outer);
 }
 static HRESULT WINAPI hDirectSoundCreate(GUID* dev, void** o, IUnknown* outer) {
