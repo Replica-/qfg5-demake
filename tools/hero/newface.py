@@ -3,13 +3,14 @@ newface.py <take>: from build/hero/before (the torch frames from torchhand.py's 
 import sys,json,os; sys.path[:0]=['build/hero']; TAKE=sys.argv[1]; OUT=sys.argv[2] if len(sys.argv)>2 else 'art/hero/'; sys.argv=['finalst.py','G','n_none']
 import numpy as np, finalst as F, assemble as A, src
 from PIL import Image; from scipy import ndimage as nd
-st=A.st; C=384; U={**json.load(open('build/hero/plan.json'))['use'],**json.load(open('build/hero/planfix.json')).get('use',{})}
+SOFT,FLAT=(float(v) for v in os.environ.get('SOFT','2.6,.15').split(',')); st=A.st; C=384; U={**json.load(open('build/hero/plan.json'))['use'],**json.load(open('build/hero/planfix.json')).get('use',{})}
 def cell(take):
     v=Image.open(f'build/hero/g/diag/v_{take}.png').convert('RGB').resize((C,C),Image.LANCZOS); a=np.asarray(v).astype(float)
     rim=np.r_[a[:8].reshape(-1,3),a[:200,:20].reshape(-1,3)]; g=np.median(rim,0); far=nd.gaussian_filter(np.abs(a-g).max(2),1); a+=(np.array(src.BG)-g)*np.clip((40-far)/16,0,1)[...,None]            # its ground is the plan's ground again
     ref=np.asarray(F.H['0:2:0']).astype(float); m=nd.binary_closing(nd.binary_opening(F.hair(a),iterations=2),iterations=2); L,n=nd.label(m); z=nd.sum(m,L,range(1,n+1)); m=L==1+int(np.argmax(z))        # the same golds as the front head
     w=nd.gaussian_filter(m.astype(float),2)[...,None]; l=a@[.3,.59,.11]; p,q=np.percentile(l[m],(3,97)); t=F.lo+(l-p)/max(25,q-p)*(F.hi-F.lo); h=np.stack([np.interp(t,F.rl,F.ramp[:,i]) for i in range(3)],-1); a=a*(1-w)+h*w
-    a=np.stack([nd.gaussian_filter(a[...,i],1.8) for i in range(3)],-1)        # as soft as the front head
+    y,x=np.mgrid[:C,:C]; far=np.abs(a-src.BG).max(2)>40; b=np.stack([nd.gaussian_filter(nd.median_filter(a[...,i],9),SOFT) for i in range(3)],-1)      # as soft and as plain as the front head: broad strokes,
+    big=np.stack([nd.gaussian_filter(a[...,i],14) for i in range(3)],-1); skin=nd.gaussian_filter(((b[...,0]>b[...,1]*1.12)&(b[...,2]>b[...,1]*.55)&far).astype(float),3)[...,None]; a=b+(big-b)*FLAT*skin      # and gentler shadows on the skin
     return Image.fromarray(a.clip(0,255).astype('uint8'))
 def cut(im,sx,sy):
     c=np.asarray(im.resize((round(14*sx),round(11.67*sy)),Image.LANCZOS)).astype(float); f=np.abs(c-A.BG).max(2); return c,nd.gaussian_filter(A.eyes(st(f,36,66),c),.5)

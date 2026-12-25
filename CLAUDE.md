@@ -102,8 +102,12 @@ the project folder as the working directory. `5-<tilt>-0-<n>.png` is the swimmin
 
 - **Diagonal head** (cell `0:4:0`, 70 frames): the first one was another man (long face, dark eyes). `diag.py` guide, paint: the old head softened, blue eyes drawn in, painted at take a
   with the **front head as IP-adapter picture** (224x224, or it fails); in use `tools/hero/painted/diagonal.png`. `newface.py a` lays it exactly where the plan had the old one.
+  Straight from the painter it was crisper than the rest of him: `cell()` softens it (median 9, blur 2.6, shadows on the skin 0.15 flatter; the user asked for it).
 - After it, in this order: `torchhand.py` (hand and torch of 4-47-4 and 4-48-4), `newface.py a`, `neckfix.py a` (necks, collars, sleeves, hands of 3-43-0-7, 3-31, 3-7-1, 4-53, 3-1-2-0, 3-1-4-0,
   3-2-4-0, 4-49-4-0). They start from untouched copies in `build/hero/before`. **`finalg.py` overwrites all this**: run them again after it.
+  Last of all `chestblend.py art/hero/ .85` (copy the frames to `build/hero/before_chest` first, it starts from there): neck and open chest take the hue of his face at every brightness (the
+  throat had a red band, the chest was pink or orange by turns), and the open shirts of 3-2-0-3 to 6 and 4-49-0-3 to 6 are drawn anew, where the painter had made leather of the chest. Battle
+  frames are left alone: they blended already. `chests.py` and `chestpage.py` show the results beside the originals.
 - `pages.py` and `necks.py` show all frames, or all heads and necks, beside the originals. Never name a tool like a library (`torch.py` broke the painter).
 - Only go back over frames that the game uses (the user).
 
