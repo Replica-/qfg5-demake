@@ -1,0 +1,32 @@
+"""(fooocus python) castpaint.py [name ..] : build/folk/g_<name>.png -> c_<name>_<way>.png. Sheet: python castpaint.py sheet"""
+import sys; R='D:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path.insert(0,R+'tools')
+import numpy as np
+from PIL import Image,ImageDraw
+LOOK={
+'guard':("stern middle aged turkish palace guard, realistic human face with ordinary proportions, tanned skin, black moustache and small goatee, teal fez, muscular folded arms, open sleeveless teal waistcoat, wide teal sash, baggy cream white pantaloons, teal slippers with curled toes, seen from the front","shirt, sword in hand, boots, long beard, huge head, big nose, angry grimace, bulging eyes, nude"),
+'guardside':("stern middle aged turkish palace guard, realistic human face with ordinary proportions, tanned skin, black moustache and small goatee, teal fez, muscular folded arms, open sleeveless teal waistcoat, wide teal sash, baggy cream white pantaloons, teal slippers with curled toes, body turned a little to the right","shirt, sword in hand, boots, long beard, huge head, big nose, angry grimace, bulging eyes, nude"),
+'marrak':("katta, a friendly humanoid ginger tomcat with a cat's face and pointed ears, slim, open sleeveless red waistcoat over a furry bare chest, yellow sash, baggy purple trousers, dark leather wristbands, bare furry cat feet, hands folded","human face, beard, shoes, shirt, sleeves"),
+'sarra':("katta woman, a graceful humanoid golden cat with a cat's face and pointed ears, sitting on a low tree stump, purple bodice with turquoise trim, short turquoise sleeves, baggy turquoise harem trousers, golden necklace, bare furry feet, modest","human face, human skin, nude, cleavage, extra legs"),
+'arestes':("lean gloomy man standing in profile facing left, long brown hair down to the neck, long drooping brown moustache, dark brown long sleeved tunic with a black belt, rust orange trousers, black shoes","glasses, sunglasses, beard, vest, front view"),
+'ann':("cheerful plump little gnome waitress in profile facing right carrying a tray, tall pointed red cap, blond brown hair, pointed ear, big nose, white blouse with puffed sleeves, green dress with short skirt to the knee and white apron, sturdy bare calves, red slippers","long skirt, boots, sexy, cleavage, thin, human witch hat"),
+'julanar':("beautiful calm woman sitting upright on a chair that is not seen, knees bent, hands resting in her lap, long wavy auburn hair, green eyes, red choker, dark green velvet dress with golden embroidery and long pale sleeves, sandals","crown, cape, chair, standing, cleavage, short skirt, weapon"),
+'facs':("wise old man, only the upper half of him, long white beard, white cloth cap with a dark band, light grey shirt with wide sleeves, steel grey leather apron, arms resting before him","legs, armour, helmet, weapon"),
+'banker':("stern bald old banker, only the upper half of him, bald head with grey hair at the sides, clean shaven, dark green robe with purple collar and lapels over a dark wine red waistcoat with buttons, one hand on his hip","legs, hat, beard, moustache, tie, glasses"),
+'gort':("huge gentle sad giant of a man standing with his hands on his hips, sallow pale grey skin, broad flat head with short black hair, heavy brow, long square jaw, clean shaven, sleeveless black jerkin over a brown shirt, black knee breeches, heavy brown shoes","beard, moustache, hat, bolts, weapon, smile, comic book, line art, ink outlines, flat colours, vivid green"),
+'minos':("cold elderly nobleman standing, short white hair, stern narrow face, clean shaven, dark wine red military coat with golden buttons and a black belt, bright red scarf at the neck, dark red breeches, tall black riding boots","long hair, beard, hat, blue, weapon"),
+'town':("lean rugged greek townsman standing with his arms at his sides, turned a little to the right, brown hair with a narrow headband, brown moustache, open dark green waistcoat over a loose khaki linen shirt with long sleeves, dark maroon knee breeches, bare calves, black strapped leather sandals","boots, long trousers, hat, bag, weapon, hand in pocket"),
+'kokeeno':("greek city guard standing in profile facing left, bronze corinthian helmet with a tall red crest, leather and steel cuirass, red pleated kilt, bare thighs, bronze greaves, sandals, a dark shield with a golden rim, a tall spear held upright","trousers, boots, cape, sword, beard, modern"),
+'sibyl':("mysterious ancient oracle, face entirely hidden in shadow behind a long hanging ochre veil and hood, long flowing dark teal robe with very wide long sleeves that hide the hands, golden girdle and golden hem","bare hands, gloves, face, mask, cleavage, crown, weapon"),
+'fenris':("grey rat sitting upright on its haunches seen from the front, tall floppy purple wizard's hat with yellow stars and moons, black eyes, whiskers, small pink paws and feet","human, clothes, robe, cat, mouse ears, tail in front"),
+'queen':("majestic mermaid queen seen from behind, back of the head, long golden hair, tall golden crown, pale skin, golden straps across the back, long green scaled fish tail with big fins","face, front view, legs, nude, feet")}
+WAYS={'c':(6,.5)} if '-one' in sys.argv else {'c':(6,.5),'d':(1,.5)}
+if '-soft' in sys.argv: WAYS={'e':(6,.4),'f':(1,.4)}   # closer to the guide
+if sys.argv[1:2]==['sheet']:
+    N=sys.argv[3:] or list(LOOK); o=Image.new('RGB',(6*315,-(-len(N)//6)*414),(30,30,30))
+    for j,n in enumerate(N): q=Image.open(W+f'c_{n}_{sys.argv[2]}.png').resize((312,408),Image.LANCZOS); ImageDraw.Draw(q).text((4,2),n,fill='white'); o.paste(q,(j%6*315,j//6*414))
+    o.save(W+f'cast_{sys.argv[2]}.png')
+else:
+    N=[n for n in sys.argv[1:] if n[0]!='-'] or list(LOOK); import people as PP; run=PP.painter()
+    for n in N:
+        l,no=LOOK[n]; run(np.asarray(Image.open(W+'g_%s.png'%n)),'gouache painting, 1990s Sierra adventure game character art, hand painted, '+('half' if n in('facs','banker') else 'full body')+' figure of a '+l+', serious, dignified, natural proportions, detailed cloth folds, warm side light, plain olive green background, crisp clean edges, simple soft shading, visible brush strokes, painterly',
+            'cartoon, caricature, comic, exaggerated, toy, 3d render, low poly, plastic, photo, photorealistic, blurry, pixelated, text, watermark, signature, scenery, ground, shadow, extra limbs, deformed face, deformed hands, frame, border, several people, '+no,WAYS,.36,24,.45,W+f'c_{n}_%s.png')

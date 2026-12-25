@@ -33,7 +33,7 @@ enum {
     MDL_NUMBER = 0x08, MDL_SKELETON = 0x0C, MDL_VIEW = 0x38, MDL_RECT = 0x3C, MDL_VISIBLE = 0x4C,
     MDL_CHILDREN = 0xA0, MDL_POS = 0x140, MDL_YAW = 0x158
 };
-enum { SKEL_ANIM = 0x64, SKEL_BONE = 0x6C, ANIM_NUMBER = 0x04, BONE_TIME = 0x88 };
+enum { SKEL_ANIM = 0x64, SKEL_BONE = 0x6C, SKEL_FRAME = 0x74, ANIM_NUMBER = 0x04, BONE_TIME = 0x88 };
 
 // ---- settings ------------------------------------------------------------------------------
 static struct { int log, trace; double height; } cfg;
@@ -54,11 +54,12 @@ void logf(const char* fmt, ...) {
 
 // ---- which sprite for which animation ------------------------------------------------------
 struct Rule {
-    int game, view, loop[8], celFrom, celTo;
-    bool flip[8], walk, centre, flat, clean, swim, sit, dress;
+    int game, view, views[8], loop[8], celFrom, celTo;  // views: that of each direction, view is the line's own
+    bool flip[8], walk, centre, flat, clean, swim, blow, sit;
     double up;          // sprite pixels to raise it by, for somebody on a chair
     double tilt;        // lying flat: how far the head is raised, in radians
     double size, step;  // step: sprite pixels covered per frame of a walk
+    int every;          // frames of QFG5 to one picture, for somebody who stays where he is; 0 = by the clock
 };
 static std::map<int, std::map<int, Rule>> g_rules;  // model -> animation (-1 = any other) -> sprite
 static bool g_have[5];                              // which of the older games could be opened
@@ -69,8 +70,8 @@ enum { HERO = 10 };
 
 enum { ROOM = 100000 };  // rules for one room only are kept under animation + room * ROOM
 int g_room;
-DWORD g_cheerFrom;
-enum { CHEERS = 1036, CHEER_LASTS = 3000, CHEER_FRAME = 140 };
+DWORD g_cheerFrom, g_deadFrom;
+enum { CHEERS = 1036, CHEER_LASTS = 3000, CHEER_FRAME = 140, DIES = 1001, DEATH_FRAME = 130 };
 
 static bool parseRule(char* line, int lineNo) {
     char *ctx = 0, *f[4];
@@ -80,23 +81,26 @@ static bool parseRule(char* line, int lineNo) {
     if (*f[1] != '*' && sscanf_s(f[1], "%d-%d", &a0, &a1) == 1) a1 = a0;
     if (model != HERO && !g_people) return true;
     Rule r = {4, atoi(f[2])};
-    if (f[2][1] == ':') r.game = f[2][0] - '0', r.view = atoi(f[2] + 2);
-    if (r.game < 1 || r.game > 4) return false;
-    if (!g_have[r.game]) return true;  // that game is not installed: this one stays 3D
+    if (f[2][1] == ':') r.game = f[2][0] == 'f' ? qfg4::FOLK : f[2][0] - '0', r.view = atoi(f[2] + 2);
+    if (r.game != qfg4::FOLK && (r.game < 1 || r.game > 4)) return false;
+    if (r.game != qfg4::FOLK && !g_have[r.game]) return true;  // that game is not installed: this one stays 3D
     r.celTo = 9999;
     r.size = 1;
     r.step = 4;
-    int loop[8];
+    int loop[8], views[8];
     bool flip[8];
     char* c2 = 0;
     for (char* p = strtok_s(f[3], ",", &c2); p && n < 8; p = strtok_s(0, ",", &c2), n++) {
-        loop[n] = atoi(p);
+        const char* slash = strchr(p, '/');
+        views[n] = slash ? atoi(p) : r.view;
+        loop[n] = atoi(slash ? slash + 1 : p);
         flip[n] = strchr(p, 'm') != 0;
     }
     static const u8 from2[8] = {0, 1, 0, 1, 0, 1, 0, 1}, from4[8] = {0, 1, 2, 3, 0, 1, 0, 1};
     if (n != 1 && n != 2 && n != 4 && n != 8) return false;
     for (int i = 0; i < 8; i++) {
         int k = n == 8 ? i : n == 4 ? from4[i] : n == 2 ? from2[i] : 0;
+        r.views[i] = views[k];
         r.loop[i] = loop[k];
         r.flip[i] = flip[k];
     }
@@ -106,14 +110,15 @@ static bool parseRule(char* line, int lineNo) {
         else if (!strcmp(o, "centre")) r.centre = true;
         else if (!strcmp(o, "flat")) r.flat = r.centre = r.clean = true;
         else if (!strcmp(o, "swim")) r.swim = r.flat = r.centre = true;
+        else if (!strcmp(o, "blow")) r.blow = true;
         else if (sscanf_s(o, "up=%d", &x) == 1) r.up = x;
         else if (sscanf_s(o, "tilt=%d", &x) == 1) r.tilt = x * 3.14159265358979 / 180;
         else if (sscanf_s(o, "room=%d", &x) == 1) a0 += x * ROOM, a1 += x * ROOM;
         else if (!strcmp(o, "clean")) r.clean = true;
         else if (!strcmp(o, "sit")) r.sit = true;
-        else if (!strcmp(o, "dress")) r.dress = true;
         else if (sscanf_s(o, "cels=%d-%d", &x, &y) == 2) r.celFrom = x, r.celTo = y;
         else if (sscanf_s(o, "size=%d", &x) == 1) r.size = x / 100.0;
+        else if (sscanf_s(o, "every=%d", &x) == 1 && x > 0) r.every = x;
         else if (sscanf_s(o, "step=%d", &x) == 1 && x > 0) r.step = x;
         else logf("sprites.txt line %d: unknown option %s", lineNo, o);
     }
@@ -200,7 +205,7 @@ struct Placed {
     const qfg4::View* view;
     const qfg4::Cel* cel;
     double left, top, sx, sy;  // screen position and size of one sprite pixel
-    bool flip, flat, dress;
+    bool flip, flat;
     double hx, hy;  // lying flat: where the head points, to the right and up the screen
     int side;       // the same: -1 = mirrored, head to the left
     RECT rect;
@@ -238,6 +243,14 @@ static bool place(void* m, State& s, Placed& p) {
         if (moving || now - g_cheerFrom > CHEER_LASTS || cheer == rules->second.end()) g_cheerFrom = 0;
         else rule = cheer, cheering = true;
     }
+    // Without health he goes to his knees and falls on his face, whatever the game has him do until its last screen comes.
+    bool dying = false;
+    if (who == HERO && !heroDead()) g_deadFrom = 0;
+    else if (who == HERO && !rule->second.swim) {
+        auto death = rules->second.find(DIES);
+        if (!g_deadFrom) g_deadFrom = now;
+        if (death != rules->second.end()) rule = death, dying = true, cheering = false;
+    }
     const Rule& r = rule->second;
 
     // Camera space position of the feet; the matrix is column-major.
@@ -265,9 +278,10 @@ static bool place(void* m, State& s, Placed& p) {
     static const u8 facing[8] = {BACK, BACK_LEFT, LEFT, FRONT_LEFT, FRONT, FRONT_RIGHT, RIGHT, BACK_RIGHT};
     int dir = facing[s.sector];
 
-    p.view = r.swim ? qfg4::swimView(r.tilt) : r.clean ? qfg4::cleanView(r.game, r.view) : qfg4::viewOf(r.game, r.view);
+    p.view = r.swim ? qfg4::swimView(r.tilt) : r.clean ? qfg4::cleanView(r.game, r.views[dir]) : qfg4::viewOf(r.game, r.views[dir]);
+    const qfg4::View* blow = r.blow ? qfg4::swimBlow(r.tilt, weaponKind(weaponOut())) : 0;
+    if (blow) p.view = blow;
     p.flat = r.flat;
-    p.dress = r.dress;
     // Always across the screen, level unless tilted, head to the side he is going; straight up or down keeps the side he
     // had. On the move the way he goes decides, since he turns more slowly than he sets off. To the left is the mirror image.
     double side = -sin(s.sector * 0.78539816339744831), way = hypot(s.way[0], s.way[1]);
@@ -281,22 +295,27 @@ static bool place(void* m, State& s, Placed& p) {
     if (cels <= 0) return false;
     // A standing hero is this many pixels tall in each game. Their 320x200 pixels were 1.2 times as tall as wide.
     static const double heroPixels[5] = {0, 48, 48, 55, 55};
+    const double tall = r.game == qfg4::FOLK ? 55 : heroPixels[r.game];
     // The old games showed the next frame of a walk with every step, so feet stay where they are put down.
     // Quest for Glory 5 often stops a model's clock while it moves, which must not freeze the legs.
     int frame = max(0, min(cels - 1, (int)(t * cels)));
+    // Those who stay where they are have no running clock, but the number of the frame, which may run backwards too.
+    if (r.every) frame = max(0, min(cels - 1, at<int>(skel, SKEL_FRAME) / r.every));
+    else
     if (r.walk || (moving && !ticking && !r.sit))
-        frame = (int)fmod(s.gone * heroPixels[r.game] * 1.2 / (cfg.height * r.size) / r.step, cels);
+        frame = (int)fmod(s.gone * tall * 1.2 / (cfg.height * r.size) / r.step, cels);
     else if (r.centre && !ticking)  // afloat: keep the arms going
         frame = now / 150 % cels;
-    if (r.swim) frame = now / 170 % cels;  // an even stroke, whatever the game's own clock does
+    if (r.swim && !blow) frame = now / (cels == qfg4::STROKE ? 110 : 170) % cels;  // an even stroke, whatever the game's own clock does
     if (cheering) frame = (now - g_cheerFrom) / CHEER_FRAME, frame = frame < cels ? frame : 0;
+    if (dying) frame = min(cels - 1, (int)((now - g_deadFrom) / DEATH_FRAME));
     p.cel = &loop.cels[r.celFrom + frame];
     p.flip = loop.mirror != r.flip[dir];
     if (cfg.trace > 2 && who == HERO)
         logf("pose %lu anim %d time %.3f moved %lu view %d loop %d cel %d at %.2f %.2f", now, number, t,
-             now - s.moved, r.view, r.loop[dir], (int)(p.cel - &loop.cels[0]), at<double>(m, MDL_POS), at<double>(m, MDL_POS + 8));
+             now - s.moved, r.views[dir], r.loop[dir], (int)(p.cel - &loop.cels[0]), at<double>(m, MDL_POS), at<double>(m, MDL_POS + 8));
 
-    p.sy = cfg.height * k / heroPixels[r.game] * r.size;
+    p.sy = cfg.height * k / tall * r.size;
     p.sx = p.sy / 1.2;
     double ox = p.cel->w / 2 - p.cel->dx;
     if (p.flip) ox = p.cel->w - ox;
@@ -311,23 +330,43 @@ static bool place(void* m, State& s, Placed& p) {
             p.top = (b.top + b.bottom - p.cel->h * p.sy) / 2;
         }
     }
+    const double edge = qfg4::painted(*p.cel) ? qfg4::MARGIN : 0;
     if (r.flat) {  // the picture turned about its middle
         double w2 = p.cel->w * p.sx / 2, h2 = p.cel->h * p.sy / 2, cx = p.left + w2, cy = p.top + h2;
+        w2 += edge * p.sx, h2 += edge * p.sy;
         double rx = fabs(p.hy) * w2 + fabs(p.hx) * h2, ry = fabs(p.hx) * w2 + fabs(p.hy) * h2;
         p.rect = {(int)floor(cx - rx), (int)floor(cy - ry), (int)ceil(cx + rx), (int)ceil(cy + ry)};
         clampRect(p.rect, w, h);
         return p.rect.left < p.rect.right && p.rect.top < p.rect.bottom;
     }
-    p.rect.left = (int)floor(p.left);
-    p.rect.top = (int)floor(p.top);
-    p.rect.right = (int)ceil(p.left + p.cel->w * p.sx);
-    p.rect.bottom = (int)ceil(p.top + p.cel->h * p.sy);
+    p.rect.left = (int)floor(p.left - edge * p.sx);
+    p.rect.top = (int)floor(p.top - edge * p.sy);
+    p.rect.right = (int)ceil(p.left + (p.cel->w + edge) * p.sx);
+    p.rect.bottom = (int)ceil(p.top + (p.cel->h + edge) * p.sy);
     clampRect(p.rect, w, h);
     return p.rect.left < p.rect.right && p.rect.top < p.rect.bottom;
 }
 
+// For the townspeople: who is to be seen in which room, doing what, and from which side.
+static void noteSeen(void* m) {
+    int who = at<int>(m, MDL_NUMBER);
+    void *mv = at<void*>(m, MDL_VIEW), *skel = at<void*>(m, MDL_SKELETON), *anim = skel ? at<void*>(skel, SKEL_ANIM) : 0;
+    if (who < 30 || who > 115 || !mv || !anim || !at<int>(m, MDL_VISIBLE)) return;
+    double* cam = (double*)(at<u8*>(mv, 0x14) + 0x78);
+    double* pos = &at<double>(m, MDL_POS);
+    double turn = (at<double>(m, MDL_YAW) - atan2(pos[1] - cam[1], pos[0] - cam[0])) * 57.29577951308232;
+    turn -= 360 * floor(turn / 360);  // 0 = walking away from the camera, anticlockwise
+    static std::map<std::vector<int>, int> seen;
+    std::vector<int> key = {g_room, who, at<int>(anim, ANIM_NUMBER), (int)(turn / 15 + 0.5) % 24};
+    if (++seen[key] == 3) {
+        RECT r = at<RECT>(m, MDL_RECT);
+        logf("seen room %d model %d animation %d turn %.0f rect %ld %ld %ld %ld", key[0], who, key[2], turn, r.left, r.top, r.right, r.bottom);
+    }
+}
+
 static void __fastcall hookTransform(void* m, void*) {
     origTransform(m, 0);
+    if (cfg.trace) noteSeen(m);
     if (!g_ready || !at<void*>(m, MDL_VIEW) || !g_rules.count(at<int>(m, MDL_NUMBER))) return;
     State& s = stateFor(m);
     double* pos = &at<double>(m, MDL_POS);
@@ -415,18 +454,16 @@ static void __fastcall hookDraw(void* m, void*) {
         }
     }
     u16 ramp[256];
-    auto dressed = [&](int i, int c) {  // QFG3's green trousers and brown waistcoat in the colours of QFG4's
-        const u8* q = p.view->pal[i];
-        int R = q[0], G = q[1], B = q[2];
-        if (!p.dress) return (int)q[c];
-        if (G >= R && R > B * 3 / 2) return c == 0 ? R : c == 1 ? G * 6 / 5 : G * 13 / 10;
-        if (R > G * 7 / 5 && G > B && R < 165) return c == 0 ? R * 13 / 10 : c == 1 ? G * 21 / 20 : B * 11 / 10;
-        return (int)q[c];
-    };
     for (int i = 0; i < 256; i++) {
-        int R = (int)(dressed(i, 0) * s.light), G = (int)(dressed(i, 1) * s.light);
-        int B = (int)(dressed(i, 2) * s.light);
+        int R = (int)(p.view->pal[i][0] * s.light), G = (int)(p.view->pal[i][1] * s.light);
+        int B = (int)(p.view->pal[i][2] * s.light);
         ramp[i] = (u16)(is555 ? (R >> 3) << 10 | (G >> 3) << 5 | B >> 3 : (R >> 3) << 11 | (G >> 2) << 5 | B >> 3);
+    }
+    if (qfg4::painted(*p.cel)) {
+        qfg4::Painting q(*p.cel, p.flip, p.left, p.top, p.sx, p.sy);
+        q.light = s.light, q.flat = p.flat, q.hx = p.hx, q.hy = p.hy, q.side = p.side;
+        qfg4::draw(q, (WORD*)color, pitch / 2, p.rect, v.left, v.top, is555, (WORD*)zbuf, z);
+        return;
     }
     for (int y = p.rect.top; y < p.rect.bottom; y++) {
         int sy = (int)((y + 0.5 - p.top) / p.sy);
@@ -496,7 +533,7 @@ void* detour(DWORD addr, void* hook, int n) {
 }
 
 static DWORD WINAPI hotkeyThread(void*) {
-    bool was = false;
+    bool was = false, wasHd = false;
     for (;;) {
         Sleep(30);
         bool down = (GetAsyncKeyState(VK_F11) & 0x8000) != 0;
@@ -509,6 +546,17 @@ static DWORD WINAPI hotkeyThread(void*) {
             }
         }
         was = down;
+        down = (GetAsyncKeyState(VK_F12) & 0x8000) != 0;
+        if (down && !wasHd) {
+            DWORD pid = 0;
+            GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+            if (pid == GetCurrentProcessId()) {
+                qfg4::hdSprites = !qfg4::hdSprites;
+                WritePrivateProfileStringA("sprites", "HdSprites", qfg4::hdSprites ? "1" : "0", besideDll("qfg5_2d.ini"));  // for the next time too
+                logf("HD sprites %d", qfg4::hdSprites);
+            }
+        }
+        wasHd = down;
     }
 }
 
@@ -525,6 +573,7 @@ static void installSprites(const char* ini) {
     char folder[MAX_PATH];
     GetPrivateProfileStringA("sprites", "QFG4Folder", "D:\\Games\\Quest for Glory 4", folder, MAX_PATH, ini);
     g_enabled = GetPrivateProfileIntA("sprites", "Enabled", 1, ini) != 0;
+    qfg4::hdSprites = GetPrivateProfileIntA("sprites", "HdSprites", 1, ini) != 0;
     g_have[4] = qfg4::open(folder);
     if (g_have[4] && GetPrivateProfileIntA("sprites", "Characters", 1, ini)) {
         static const char* const where[4] = {0, "D:\\Games\\Quest for Glory (VGA)", "D:\\Games\\Quest for glory 2",
@@ -549,6 +598,12 @@ static void installSprites(const char* ini) {
     logf(g_ready ? "QFG4 sprites ready" : "hook installation failed");
 }
 
+const char* besideDll(const char* name) {
+    static char path[MAX_PATH * 2];
+    sprintf_s(path, "%s\\%s", g_dir, name);
+    return path;
+}
+
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void*) {
     if (reason != DLL_PROCESS_ATTACH) return TRUE;
     DisableThreadLibraryCalls(inst);
@@ -570,7 +625,9 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void*) {
     installDisplay(g_dir, ini);
     installSound(ini);
     installBattle(g_dir, ini);
+    installWeapons(ini);
     installTopbar(g_dir, ini);
+    installChooser(g_dir, ini);
     installRun(ini);
     installPortraits(g_dir, ini);
     installBackgrounds(g_dir, ini);

@@ -17,6 +17,7 @@ enum { FIRST = 100000, W = 80, H = 64, MOUTHS = 15, PALETTE = 8, LOOP = 520, HEA
 struct Face { int game, view, rest, x, y, w, h, face, mouths, mx, my, order[MOUTHS]; bool cut; };
 static std::map<int, Face> g_faces;
 
+enum { PAINTED = 5 };  // in place of a game's number
 struct Picture { int w, h; std::vector<DWORD> px; };  // 0xAARRGGBB
 
 // ---- reading the old faces -----------------------------------------------------------------
@@ -32,7 +33,10 @@ static void put(Picture& to, const qfg4::View& v, const qfg4::Loop& loop, const 
         }
 }
 
+static Picture g_hero;  // his painted portrait, if there is one: portrait.png, its pixels 1.2 times as tall as wide like the others
+
 static bool compose(const Face& f, int mouth, Picture& out) {
+    if (f.game == PAINTED) return out = g_hero, true;
     if (f.game == 2) {
         std::vector<WORD> px;
         if (!qfg4::picture2(mouth && f.rest ? f.rest + mouth - 1 : f.view + mouth, out.w, out.h, px)) return false;
@@ -184,7 +188,7 @@ static void badge(void* self, const Face& f, u8* d) {
     if (*(DWORD*)(d + LOOP) != LOOP + 4 || s[2] != SIDE || s[3] != SIDE || s[4] < 2 || s[6] != 0) return;
     Picture p;
     if (!compose(f, f.order[0], p)) return;
-    cutOut(f, p);
+    if (f.game != PAINTED) cutOut(f, p);
     u8* strip = ((LoadFn)0x4B68F0)(self, 0, 6, STRIP, 0);
     if (!strip) return;
     const u8* loop = strip + *(DWORD*)(strip + LOOP);
@@ -227,8 +231,19 @@ static void badge(void* self, const Face& f, u8* d) {
     logf("hero's picture in the bar replaced");
 }
 
+static void useHeroPortrait() {  // not while the DLL loads, when pictures cannot be read
+    static bool tried;
+    if (tried || !g_faces.count(HERO_FACE)) return;
+    tried = true;
+    if (!loadPicture(besideDll("portrait.png"), g_hero.w, g_hero.h, g_hero.px)) return;
+    for (DWORD& c : g_hero.px) c = c >> 24 > 127 ? c | 0xFF000000 : 0;
+    Face& f = g_faces[HERO_FACE];
+    f.game = PAINTED, f.x = f.y = 0, f.w = g_hero.w, f.h = g_hero.h, f.cut = false;
+}
+
 static u8* __fastcall hookLoad(void* self, void*, int type, int number, int flag) {
     u8* d = ((LoadFn)0x4B68F0)(self, 0, type, number, flag);
+    if (number == BADGE || number == FIRST + HERO_FACE) useHeroPortrait();
     if (d && g_enabled && number == BADGE && g_faces.count(HERO_FACE)) badge(self, g_faces[HERO_FACE], d);
     auto f = g_faces.find(number - FIRST);
     if (!d || !g_enabled || f == g_faces.end()) return d;

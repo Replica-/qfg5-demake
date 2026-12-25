@@ -8,7 +8,8 @@ read straight from the `RESOURCE.MAP` and `RESOURCE.000` of QFG3 and QFG4.
 
 ## Play
 
-Run `dist\qfg5-2d.exe`. **F11** switches between the QFG4 sprites and the original 3D.
+Run `dist\qfg5-2d.exe`. **F11** switches between the QFG4 sprites and the original 3D, **F12** between
+the hero's original sprites and the painted ones.
 Settings are in `dist\qfg5_2d.ini` (`Enabled=0` under `[sprites]` keeps everything 3D).
 
 ## Battles
@@ -29,11 +30,23 @@ celebrates in the field for three seconds unless he walks off.
 | --- | --- |
 | 1, Space, Right | slash |
 | 2, Up | thrust: hits harder, misses more |
-| 3, Down, right mouse button | parry |
-| 4, Left | dodge |
+| 3, Down | dodge |
+| 4, Left, right mouse button | parry |
 | 5 6 7 8 | Force Bolt, Frostbite, Flame Dart, Lightning Ball (grey if unknown or out of mana) |
 | Tab | next monster |
 | F, Esc | run away |
+
+Each class keeps to the weapons that suit it (`ClassWeapons=0` in `[battle]` allows everything, as the game itself does):
+
+| | Weapons | Shield |
+|---|---|---|
+| Fighter, paladin | swords, axes, spears, trident | only with a sword |
+| Thief | daggers | no |
+| Wizard | daggers, magic staff | no |
+
+Spears, the trident, axes and the staff are carried without a shield: taking one up puts the shield away, and taking up the
+shield puts the weapon away. Something that does not suit him stays in the pack, and the bar at the top says so. Under water
+he thrusts with the spear, trident or dagger he has out.
 
 The number pad works as in Quest for Glory 3, with or without Num Lock. Its corners are the corners of the
 panel, which shows either the weapons or the spells:
@@ -41,7 +54,7 @@ panel, which shows either the weapons or the spells:
 | Number pad | Weapon panel | Spell panel |
 | --- | --- | --- |
 | 7, 9 | slash, thrust | Force Bolt, Frostbite |
-| 1, 3 | parry, dodge | Flame Dart, Lightning Ball |
+| 1, 3 | dodge, parry | Flame Dart, Lightning Ball |
 | 5, 0 | to the spells; run away if he knows none | back to the weapons |
 | 6 | | run away |
 | 8, 2 | next, previous monster (not in QFG3) | the same |
@@ -62,6 +75,15 @@ Swings, bow shots, cries and blows are QFG5's own sounds; what a blow sounds lik
 hits, by the game's own table; a parry rings like steel on steel. The spells sound as in QFG3. The music is
 QFG5's: one of its five combat tunes, and the ending that belongs to it after a victory. The volumes follow the game's
 settings; `Sound=0` in `[battle]` turns the sounds of the battle screen off, not the music.
+
+## New game
+
+A new game begins as in QFG3: three doorways, here Roman ones above the bay of Silmaria, with a fighter, a wizard and a thief
+in QFG3's own poses. Click one, or use the arrow keys, 1 to 3 and Enter. His page follows, laid out like QFG3's with QFG5's
+numbers: click one and use + and - to spend the points, type the name, Back or Escape returns to the doorways. The game's
+own page is still there unseen and does the work, importing a hero too. `Enabled=0` under `[chooser]` brings it back; a screen
+narrower than 16:9 shows it after the doorways. The pictures, `chooser.png` and `sheet.png` beside the DLL, are made
+by `tools\paintscreens.py`; `CLAUDE.md` has the settings.
 
 ## Icon bar
 
@@ -104,23 +126,34 @@ bar (`tools\romanbar.py` generates those, `tools\barsheet.py` assembles them).
 `dist\sprites.txt` says which QFG4 view replaces which QFG5 model and animation; the format is
 explained at the top of the file. Listed are the hero (model 10) and eight characters who return from the older
 games: Rakeesh and Salim (QFG3), Erasmus, Toro and Bruno (QFG1 VGA), Ugarte and Nawar (QFG2 VGA remake) and
-Katrina (QFG4). Anything not listed stays 3D. `Characters=0` under `[sprites]` makes them 3D again; a game that is
+Katrina (QFG4). Like the hero they are painted anew (`art\hero`, made with `tools\people.py`). The townspeople of Quest for Glory V itself, from Ferrari to the Sibyl, are paintings only
+(`f:` in the list, `tools\townspeople`), one pose each. Anything not listed stays 3D. `Characters=0` under `[sprites]` makes them 3D again; a game that is
 not installed only leaves its own characters in 3D.
 
 Walking, running and sneaking frames follow the distance covered, as in the old games, so feet do not slide; `step=` in
 `sprites.txt` sets how far one frame goes.
 
-Swimming, and floating in at Erasmus's house, is the levitation sprite without its sparkles, lying level with the
-head to the side he is going (`swim` in `sprites.txt`) and his face upright, seen from the side; to the left is the
-mirror image. When floating he is raised by 25 degrees (`tilt=`). `flat`, `clean`, `up=`, `room=` and `sit` are
+Swimming, and floating in at Erasmus's house, is a painted breaststroke after that of QFG5's own hero, seen from the side,
+with the head to the side he is going (`swim` in `sprites.txt`) and his face upright; to the left is the mirror image. When floating he is raised by 25 degrees (`tilt=`). `flat`, `clean`, `up=`, `room=` and `sit` are
 explained there too; Erasmus sits in his chair that way, also while it moves.
+
+## The painted hero
+
+`dist\hero` has a picture in full colour for every sprite of the hero, named `<game>-<view>-<loop>-<cel>.png`, which the game
+draws instead of the sprite: in the rooms, in battle and in the doorways of a new game. Each covers its sprite and three of
+its pixels more on every side, at any size. A picture that is not there leaves the sprite as it was, so taking the folder
+away brings the old hero back. F12 does the same while playing, or
+`HdSprites=0` under `[sprites]`.
+How the pictures were painted is in `CLAUDE.md` ("Painted hero sprites"), the tools are in `tools\hero`.
+In a battle his legs end in the dark; the game does that as it draws him, the pictures have them whole.
+With `Filter=1` he is drawn in the monitor's own pixels, finer than the 480 rows of the game's picture.
 
 ## Faces and running
 
 While somebody speaks, these show their face from an older game, with moving mouths: Erasmus, Fenrus, Katrina and Erana
 (QFG4), Rakeesh and Salim (QFG3), Ferrari and Ugarte (QFG2), Elsa and Bruno (QFG1).
-The hero has his QFG2 face, there and in the round frame of the bar; his mouth does not move, QFG5 has one picture of him.
- `dist\portraits.txt` is the list;
+The hero has a painted face, `portrait.png`, there and in the round frame of the bar; without that file it is his face from
+QFG2. His mouth does not move, QFG5 has one picture of him. `dist\portraits.txt` is the list;
 `Portraits=0` under `[sprites]` brings the QFG5 faces back.
 
 A double click makes the hero run even if the mouse moves a little between the clicks or he is already on his way.
@@ -160,6 +193,7 @@ room to the battle. `QFG5_NOWAY=1` leaves archers out of reach.
 
 - `src\qfg5_2d.cpp`: hooks into the game, picks and draws sprites
 - `src\battle.cpp`: the battle screen
+- `src\weapons.cpp`: which weapons suit whom, and the hero's poses with spear, trident, axe and staff
 - `src\sound.cpp`: its sounds, and the game's combat music
 - `src\topbar.cpp`: the icon bar
 - `src\portraits.cpp`: faces from the older games

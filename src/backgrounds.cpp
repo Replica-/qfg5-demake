@@ -181,12 +181,33 @@ static void ownCopyBack() {
     g_ownCopy = 0;
 }
 
+// For each column of the view the game keeps the first row to show and the rows from one pixel to the next (both times
+// 65536). It fits the picture's 400 rows into the view whatever the focal length is, so for a higher picture they are
+// spread about the middle: only then do people stand on the ground that is drawn.
+enum { PAN_FIRST = 0x30, PAN_STEP = 0x34, PAN_VIEW_WIDTH = 0x54, PAN_VIEW_HEIGHT = 0x58 };
+typedef void(__fastcall* RowsFn)(void* pan, void* edx);
+static RowsFn origRows;
+static void __fastcall hookRows(void* pan, void*) {
+    origRows(pan, 0);
+    if (!g_high) return;
+    int *first = at<int*>(pan, PAN_FIRST), *step = at<int*>(pan, PAN_STEP), high = at<int>(pan, PAN_VIEW_HEIGHT);
+    for (int x = 0; x < at<int>(pan, PAN_VIEW_WIDTH); x++) {
+        int more = (int)(step[x] * (480 / 416.0 - 1));
+        first[x] -= more * (high / 2);
+        step[x] += more;
+        // never past the picture's own extra rows, at the price of a hair's breadth at the sides
+        int top = (1 - EXTRA) << 16;
+        if (first[x] < top) first[x] = top, step[x] = (int)(((ROWS << 16) - 2.0 * top) / high);
+    }
+}
+
 // The focal length follows the view's height. An ordinary room is enlarged until it fills the screen; one with a higher
 // picture keeps its size and shows more.
 static void* __fastcall hookPanorama(void* self, void*, int number, void* screen, RECT* view, double) {
     double& now = *(double*)FOCAL;
     if (!g_focal) g_focal = now;
     ownCopyBack();
+    g_high = false;
     now = g_focal;
     int wide = view->right - view->left, high = view->bottom - view->top;
     int pw = g_tall ? highPicture(number) : 0;
@@ -207,6 +228,7 @@ static void* __fastcall hookPanorama(void* self, void*, int number, void* screen
     at<int>(pan, PAN_PITCH) = wide / 2;
     g_ownCopy = at<void*>(engine(), ENG_COPY);
     at<u8*>(engine(), ENG_COPY) = &g_second[EXTRA * 2];
+    if (origRows) hookRows(pan, 0);  // once more, now that it is known to be a high one
     return pan;
 }
 
@@ -272,6 +294,8 @@ void installBackgrounds(const char* dir, const char* ini) {
         logf("backgrounds: no pictures higher than the room");
         return;
     }
+    static const u8 rows[] = {0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8};
+    if (!memcmp((void*)0x41BEE0, rows, sizeof rows)) origRows = (RowsFn)detour(0x41BEE0, (void*)hookRows, sizeof rows);
     origPanorama = (PanoramaFn)detour(0x41B770, (void*)hookPanorama, sizeof panorama);
     origLeave = (LeaveFn)detour(0x49CBC0, (void*)hookLeave, sizeof leave);
     origTilt = (TiltFn)detour(0x41BA00, (void*)hookTilt, sizeof tilt);

@@ -8,7 +8,7 @@
 # loops       8 loops:  right left front back front-right front-left back-right back-left
 #             4 loops:  right left front back
 #             2 loops:  right left
-#             1 loop:   whichever way the character faces.   7m = loop 7 mirrored
+#             1 loop:   whichever way the character faces.   7m = loop 7 mirrored, 292/0 = loop 0 of view 292
 # options     cels=a-b  use only these frames
 #             walk      frames follow the distance covered; the * line is used while the character stands still.
 #                       The first walk line also serves whenever the character moves in an animation not listed
@@ -17,20 +17,22 @@
 #             flat      the same, but lying in the water with the head where he is going
 #             clean     without the sparkles around the figure; flat does this too
 #             swim      the hero levitating, seen from behind and lying in the water; view and loop are not used
+#             blow      with swim: a thrust with the spear, trident or dagger he has out
 #             tilt=25   with swim or flat: the head raised by 25 degrees
 #             sit       stays in this pose while being moved about (a flying chair)
-#             dress     QFG3's hero in the colours of QFG4's
+#             every=2   the picture goes by the frame QFG5 shows, one picture for every 2 of them; for somebody who stays
+#                       where he is (without it only the first is ever shown)
 #             up=10     raise by 10 sprite pixels (somebody on a chair)
 #             room=420  only in this room, going before the same line without it
 #             size=80   draw at 80% (the combat sheets are drawn larger than the others)
 
 # --- the hero: moving about ---
-10 *         5   0,1,2,3,4,5,6,7
-10 1023      0   0,1,2,3,4,5,6,7   walk
-10 1044      0   0,1,2,3,4,5,6,7   walk
-10 1022      1   0,1,2,3,4,5,6,7   walk  step=11
-10 1083      1   0,1,2,3,4,5,6,7   walk  step=11
-10 1048-1049 2   0,1,2,3,4,5,6,7   walk
+10 *         3:5 0,1,2,3,4,5,6,7
+10 1023      3:0 0,1,2,3,4,5,6,7   walk
+10 1044      3:0 0,1,2,3,4,5,6,7   walk
+10 1022      3:1 0,1,2,3,4,5,6,7   walk  step=11
+10 1083      3:1 0,1,2,3,4,5,6,7   walk  step=11
+10 1048-1049 3:2 0,1,2,3,4,5,6,7   walk
 10 1045      47  0,1,2,3,4,5,6,7
 10 1054-1055 48  0,1,2,3,4,5,6,7
 10 1105-1106 48  0,1,2,3,4,5,6,7
@@ -39,40 +41,42 @@
 10 1067      56  0,1
 10 1099      56  0,1
 10 1111      56  0,1
-10 1011      6   0,1
+10 1011      3:6 0,1
 # swimming: the levitate sprite, arms sweeping out and up
 10 1019      17  0  swim
-10 1059-1061 17  0  swim
-10 1063-1066 17  0  swim
+10 1059-1060 17  0  swim
+10 1061      17  0  swim  blow    # both blows under water
+10 1063-1065 17  0  swim
+10 1066      17  0  swim  blow
 10 1062      17  0  swim
 10 1062      17  0  swim  tilt=25  room=420    # floating in at Erasmus's house
 10 1102      17  0  swim
 10 1119-1120 17  0  swim
 # diving
-10 1020      35  2,3  centre
-10 1122      35  2,3  centre
-10 1046-1047 7   1
-10 1079-1080 7   1
-10 1094      7   1
-10 1101      7   1
+10 1020      3:35 2,3  centre
+10 1122      3:35 2,3  centre
+10 1046-1047 3:7 1
+10 1079-1080 3:7 1
+10 1094      3:7 1
+10 1101      3:7 1
 
 # --- using things ---
-10 1000      11  0,1
-10 1040-1041 4   0,1,2,3
-10 1093      4   0,1,2,3
-10 1024      43  0,1
-10 1121      43  2,3
-10 1025      40  2,3
-10 1042      40  2,3
-10 1035      31  0,1
-10 1039      31  0,1
-10 1043      31  0,1
-10 1053      31  0,1
-10 1085-1086 31  0,1
-10 1095-1096 31  0,1
-10 1098      31  0,1
-10 1118      31  0,1
-10 1123      33  0,1
+10 1000      3:11 0,1
+10 1040-1041 3:4 0,1,2,3
+10 1093      3:4 0,1,2,3
+10 1024      3:43 0,1
+10 1121      3:43 2,3
+10 1025      3:40 2,3
+10 1042      3:40 2,3
+10 1035      3:31 0,1
+10 1039      3:31 0,1
+10 1043      3:31 0,1
+10 1053      3:31 0,1
+10 1085-1086 3:31 0,1
+10 1095-1096 3:31 0,1
+10 1098      3:31 0,1
+10 1118      3:31 0,1
+10 1123      3:33 0,1
 10 1071      17  0,1  cels=0-5
 10 1074      17  0,1  cels=0-5
 10 1073      16  0
@@ -80,20 +84,20 @@
 10 1036-1037 53  0,1
 
 # --- magic ---
-10 1026-1033 15  0,1,0,2,0,1,2,3
-10 1034      14  0,1,0,2,0,1,2,3
-10 1082      20  0,1,0,4,0,1,4,5
+10 1026-1033 3:15 0,1,0,2,0,1,2,3
+10 1034      3:14 0,1,0,2,0,1,2,3
+10 1082      3:20 0,1,0,4,0,1,4,5
 
 # --- fighting (sword and shield) ---
-10 1001      43  0,1
-10 1002      43  2,3
-10 1110      43  0,1
+10 1001      3:43 0,1
+10 1002      3:43 2,3
+10 1110      3:43 0,1
 # ready for a fight: sword in hand (QFG3), and an ordinary walk while he shifts about
-10 1021      3:38 0,1,2,0,2,3,0,1  cels=1-1  dress
-10 1012-1013 0   0,1,2,3,4,5,6,7   walk
-10 1075      0   0,1,2,3,4,5,6,7   walk
-10 1084      0   0,1,2,3,4,5,6,7   walk
-10 1087-1088 0   0,1,2,3,4,5,6,7   walk
+10 1021      3:38 0,1,2,0,2,3,0,1  cels=1-1
+10 1012-1013 3:0 0,1,2,3,4,5,6,7   walk
+10 1075      3:0 0,1,2,3,4,5,6,7   walk
+10 1084      3:0 0,1,2,3,4,5,6,7   walk
+10 1087-1088 3:0 0,1,2,3,4,5,6,7   walk
 10 1107-1108 22  1,1m   size=85
 10 1003-1004 22  9,9m   size=85  cels=0-1
 10 1005-1006 22  1,1m   size=85
@@ -115,7 +119,7 @@
 62 *         1:30  8                cels=0-3
 62 *         1:31  1m               up=12  room=420  sit    # at home, in his chair, which moves about
 # Toro (QFG1)
-58 *         1:139 1,1m             cels=0-1  size=125
+58 *         1:139 1,1m             cels=1-1  up=24    # drawn 24 below its spot; cel 0 has the arm in a sling, from his fight in QFG1
 # Bruno (QFG1)
 31 *         1:65  0,1,2,3          cels=1-1
 31 3112-3113 1:65  0,1,2,3          walk
@@ -128,6 +132,48 @@
 49 *         2:203 0
 # Salim (QFG3)
 53 *         3:292 3                cels=5-7
-# Katrina (QFG4)
-34 *         739   0,0m             cels=0-3
-34 3402-3403 742   0,0m             cels=0-8  walk
+# Katrina (QFG4) as a human, without her hood (with it: 792); in red (739, 742) she is the vampire, which she is no longer here
+34 *         602   2,2m,292/0,2     cels=0-0
+34 3402-3403 602   0,1,292/0,0      walk
+
+# --- the people of Quest for Glory 5 itself ---
+# They were in none of the older games: "f:46" is a painting, dist\hero\10-46-<loop>-<cel>.png, made from an old sprite in their
+# clothes (tools/townspeople). One pose each, as the game shows them; "0m" is for whoever looks the other way.
+# Ferrari
+46 *         f:46  0
+# the four guards with a fez: Abdim turned to our right and Abdum to our left, Abduel and Abdull from the side
+45 *         f:45  0
+42 *         f:42  0m
+44 *         f:44  0,0m
+43 *         f:43  0,0m
+# Marrak juggles his bananas, then folds his arms. Sarra sits on the bench of the background and plays her pipes (3804,
+# the alarm, too); then they are in her lap, she fidgets, swings a foot, and thanks with a bow
+37 *         f:37  0
+37 3700      f:37  1  every=1
+37 3702      f:37  1  every=1
+37 3701      f:37  2  every=2
+38 *         f:38  0
+38 3800      f:38  1  every=1
+38 3804      f:38  1  every=2
+38 3801      f:38  2  every=2
+38 3802      f:38  3  every=2
+38 3803      f:38  4  every=1
+38 3805      f:38  5  every=2
+38 3806      f:38  6  every=2
+# Arestes, Gnome Ann, Julanar (sitting)
+51 *         f:51  0m,0
+52 *         f:52  0       # her tray stays in her left hand
+54 *         f:54  0
+# behind their counters: the head of FACS and the banker
+50 *         f:50  0
+57 *         f:57  0
+# Gort, Minos, Fenris, the Sibyl
+32 *         f:32  0
+33 *         f:33  0
+63 *         f:63  0
+64 *         f:64  0
+# the queen of the mermaids, from behind
+66 *         f:66  0
+# a guard of the city, and a townsman
+30 *         f:30  0m,0
+72 *         f:72  0m,0

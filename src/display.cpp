@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "shared.h"
+#include "qfg4.h"
 
 enum { GAME_W = 640, H = 480, MAX_W = 1120, SPARE = 64 };  // rows below the screen: an item in the hand may reach there
 int g_w = GAME_W;  // width of the picture: more than the game's own 640 on a wide screen
@@ -28,13 +29,13 @@ static Options opt;
 // ---- presenting ----------------------------------------------------------------------------
 static IDirect3D9* g_d3d;
 static IDirect3DDevice9* g_dev;
-static IDirect3DSurface9 *g_upload, *g_small, *g_big;
+static IDirect3DSurface9 *g_upload, *g_small, *g_big, *g_fine;
 static int g_bigW, g_bigH;
 
 template <class T> static void drop(T*& p) { if (p) { p->Release(); p = 0; } }
 
 static void closeDevice() {
-    drop(g_big); drop(g_small); drop(g_upload); drop(g_dev);
+    drop(g_fine); drop(g_big); drop(g_small); drop(g_upload); drop(g_dev);
 }
 
 static bool openDevice() {
@@ -65,7 +66,8 @@ static bool openDevice() {
     g_bigH = H * k;
     bool ok = SUCCEEDED(g_dev->CreateOffscreenPlainSurface(g_w, H, D3DFMT_X8R8G8B8, D3DPOOL_SYSTEMMEM, &g_upload, 0)) &&
               SUCCEEDED(g_dev->CreateRenderTarget(g_w, H, D3DFMT_X8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &g_small, 0)) &&
-              SUCCEEDED(g_dev->CreateRenderTarget(g_bigW, g_bigH, D3DFMT_X8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &g_big, 0));
+              SUCCEEDED(g_dev->CreateRenderTarget(g_bigW, g_bigH, D3DFMT_X8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &g_big, 0)) &&
+              SUCCEEDED(g_dev->CreateOffscreenPlainSurface(g_bigW, g_bigH, D3DFMT_X8R8G8B8, D3DPOOL_SYSTEMMEM, &g_fine, 0));
     if (!ok) closeDevice();
     return ok;
 }
@@ -89,6 +91,33 @@ static void layout() {
     g_outY = (c.bottom - g_outH) / 2;
 }
 
+// The painted hero in the monitor's own pixels.
+static void presentFiner(const WORD* px) {
+    const int k = g_bigH / H;
+    D3DLOCKED_RECT lr;
+    if (k < 2) return;
+    LARGE_INTEGER f, a, b;
+    QueryPerformanceCounter(&a);
+    std::vector<RECT> places = qfg4::finer(px, g_w, H);
+    if (places.empty() || FAILED(g_fine->LockRect(&lr, 0, 0))) return;
+    qfg4::drawFiner(px, g_w, (DWORD*)lr.pBits, lr.Pitch / 4, k);
+    g_fine->UnlockRect();
+    for (RECT r : places) {
+        r.left *= k, r.top *= k, r.right *= k, r.bottom *= k;
+        POINT at = {r.left, r.top};
+        g_dev->UpdateSurface(g_fine, &r, g_big, &at);
+    }
+    QueryPerformanceCounter(&b);
+    QueryPerformanceFrequency(&f);
+    static int frames;
+    static double ms;
+    ms += (b.QuadPart - a.QuadPart) * 1000.0 / f.QuadPart;
+    if (++frames == 200) {
+        if (opt.headless) logf("finer hero: %.1f ms a frame, %d times", ms / frames, k);
+        frames = 0, ms = 0;
+    }
+}
+
 static char g_backShot[MAX_PATH];  // set to capture the scaled picture of the next frame
 
 static void present(const WORD* px) {
@@ -108,6 +137,7 @@ static void present(const WORD* px) {
         D3DTEXTUREFILTERTYPE last = opt.filter == 0 ? D3DTEXF_POINT : D3DTEXF_LINEAR;
         g_dev->UpdateSurface(g_upload, 0, g_small, 0);
         g_dev->StretchRect(g_small, 0, g_big, 0, D3DTEXF_POINT);
+        presentFiner(px);
         g_dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back);
         if (back) {
             g_dev->ColorFill(back, 0, 0);
@@ -194,7 +224,16 @@ static void record(const WORD* px) {
 static bool measuresShown();
 static void drawMeasures(WORD* px);
 
+// The game's menus are drawn once and then wait, sometimes before the game's state says which one it is. The choice of a
+// character is laid over them, so while it is there, or should be, there is a frame every now and then all the same.
+enum { REFRESH = 0x2F5 };
+static bool g_choosing;
+static DWORD g_lastFrame;
+
 static void frameDone() {
+    static UINT_PTR timer;
+    if (!timer && g_wnd) timer = SetTimer(g_wnd, REFRESH, 40, 0);
+    g_lastFrame = GetTickCount();
     static bool busy;
     if (!busy) {
         busy = true;
@@ -207,19 +246,22 @@ static void frameDone() {
     g_frames++;
     static WORD* withBar;
     if (!g_frozenAt) {
-        bool top = topbarShown(), low = measuresShown(), bar = top || low;
+        bool top = topbarShown(), low = measuresShown(), choosing = chooserShown(), bar = top || low || choosing;
         if (bar) {
             if (!withBar) withBar = (WORD*)malloc(g_w * H * 2);
             EnterCriticalSection(&g_lock);
             memcpy(withBar, g_front, g_w * H * 2);
             if (low) drawMeasures(withBar);
             if (top) topbarDraw(withBar);
+            if (choosing) chooserDraw(withBar);
             LeaveCriticalSection(&g_lock);
         }
+        g_choosing = choosing;
         if (bar || g_lastShown == withBar) g_lastShown = bar ? withBar : 0;
     }
     record(!g_frozenAt && g_lastShown ? g_lastShown : g_front);
     if (!opt.headless || opt.testW) present(!g_frozenAt && g_lastShown ? g_lastShown : g_front);
+    qfg4::frameShown();
     if (opt.maxFps <= 0) return;
     LARGE_INTEGER now;
     if (!freq.QuadPart) QueryPerformanceFrequency(&freq);
@@ -367,13 +409,21 @@ struct Surface : IDirectDrawSurface {
     STDMETHODIMP UpdateOverlayZOrder(DWORD, IDirectDrawSurface*) { return DDERR_UNSUPPORTED; }
 };
 
+enum { FOR_GAME = WM_APP + 0x2F5 };  // a mouse message of our own, w = which
+
 static LRESULT CALLBACK windowProc(HWND w, UINT m, WPARAM a, LPARAM b) {
+    if (m == FOR_GAME) return CallWindowProcA(g_gameProc, w, (UINT)a, a == WM_LBUTTONDOWN ? MK_LBUTTON : 0, b);
     if (m == WM_ACTIVATEAPP && opt.headless) a = TRUE;
     if (m >= WM_MOUSEFIRST && m <= WM_MBUTTONDBLCLK) {
         int x = (GET_X_LPARAM(b) - g_outX) * g_w / max(1, g_outW), y = (GET_Y_LPARAM(b) - g_outY) * H / max(1, g_outH);
         x = max(0, min(g_w - 1, x)), y = max(0, min(H - 1, y));
         b = MAKELPARAM(x, y);
-        if (topbarMouse(m, x, y, a)) return 0;
+        if (chooserMouse(m, x, y) || topbarMouse(m, x, y, a)) return 0;
+    }
+    if ((m == WM_KEYDOWN || m == WM_CHAR) && chooserKey(m, a)) return 0;
+    if (m == WM_TIMER && a == REFRESH) {
+        if (!g_frozenAt && (g_choosing || chooserWanted()) && GetTickCount() - g_lastFrame > 60) frameDone();
+        return 0;
     }
     if (m == WM_ERASEBKGND) {
         RECT c;
@@ -625,6 +675,8 @@ static LPARAM scriptPoint(int x, int y) {
     return MAKELPARAM(g_outX + ((x + sideWidth()) * g_outW + g_outW / 2) / g_w, g_outY + (y * g_outH + g_outH / 2) / H);
 }
 
+void gameMouse(UINT m, int x, int y) { PostMessageA(g_wnd, FOR_GAME, m, MAKELPARAM(x + sideWidth(), y)); }
+
 void rightClick() {
     PostMessageA(g_wnd, WM_RBUTTONDOWN, MK_RBUTTON, scriptPoint(320, H / 2));
     PostMessageA(g_wnd, WM_RBUTTONUP, 0, scriptPoint(320, H / 2));
@@ -694,7 +746,9 @@ static void runCommand(char* line) {
             PostMessageA(g_wnd, WM_CHAR, (BYTE)*c, 1);
             Sleep(40);
         }
-    } else if (!strcmp(cmd, "shot")) saveShot(arg);
+    } else if (!strcmp(cmd, "hd")) qfg4::hdSprites = atoi(arg) != 0;  // as F12 does
+    else if (!strcmp(cmd, "note")) topbarNote(arg);
+    else if (!strcmp(cmd, "shot")) saveShot(arg);
     else if (!strcmp(cmd, "bigshot")) {
         char p[MAX_PATH];
         sprintf_s(p, "%s\\%s.bmp", opt.shots, arg);

@@ -214,6 +214,46 @@ static void drawTime(u16* out) {
         }
 }
 
+// A few words under the middle of the bar.
+static char g_note[80];
+static DWORD g_noteFrom;  // when it was first seen
+void topbarNote(const char* text) { strcpy_s(g_note, text), g_noteFrom = 0; }
+static void drawNote(u16* out) {
+    enum { NOTE_W = 330, NOTE_H = 30, SHOWN = 3500 };
+    if (!g_note[0]) return;
+    if (!g_noteFrom) g_noteFrom = GetTickCount() | 1;
+    if (GetTickCount() - g_noteFrom > SHOWN) {
+        g_note[0] = 0;
+        return;
+    }
+    BITMAPINFO bi = {{sizeof(BITMAPINFOHEADER), NOTE_W, -NOTE_H, 1, 32, BI_RGB}};
+    DWORD* px = 0;
+    HDC dc = CreateCompatibleDC(0);
+    HBITMAP bmp = CreateDIBSection(0, &bi, DIB_RGB_COLORS, (void**)&px, 0, 0);
+    HFONT font = CreateFontA(-17, 0, 0, 0, FW_BOLD, 0, 0, 0, ANSI_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, "Georgia");
+    if (bmp && font) {
+        HGDIOBJ was = SelectObject(dc, bmp), wasFont = SelectObject(dc, font);
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, 0xFFFFFF);
+        RECT r = {0, 0, NOTE_W, NOTE_H};
+        DrawTextA(dc, g_note, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        GdiFlush();
+        for (int y = 0; y < NOTE_H; y++)
+            for (int x = 0; x < NOTE_W; x++) {
+                int sx = (g_w - NOTE_W) / 2 + x, sy = (g_down ? g_height + 44 : 12) + y, rim = min(min(x, y), min(NOTE_W - 1 - x, NOTE_H - 1 - y));
+                if (sx < 0 || sx >= g_w || sy >= H) continue;
+                int c[3] = {122, 24, 20}, ink[3] = {255, 226, 140}, a = px[y * NOTE_W + x] & 255;
+                if (rim < 2) c[0] = rim ? 255 : 205, c[1] = rim ? 226 : 158, c[2] = rim ? 140 : 62;
+                for (int k = 0; k < 3; k++) c[k] += (ink[k] - c[k]) * a / 255;
+                out[sy * g_w + sx] = pack(c[0], c[1], c[2]);
+            }
+        SelectObject(dc, was), SelectObject(dc, wasFont);
+    }
+    if (font) DeleteObject(font);
+    if (bmp) DeleteObject(bmp);
+    DeleteDC(dc);
+}
+
 bool topbarOn() { return g_on; }
 
 static bool knowsSpells() {
@@ -277,14 +317,16 @@ bool topbarShown() {
         g_held = 0;
     }
     if (g_down && !inRoom()) g_down = false;
-    return g_down;
+    return g_down || (g_note[0] && state());  // a note is shown without the bar too, on the inventory page for one
 }
 
 void topbarDraw(WORD* px) {
+    if (!g_down) return drawNote(px);
     int cursor = at<int>(state(), CURSOR);
     if (g_icons[g_picked].arg != cursor) g_picked = cursor == EYE ? 1 : 0;
     drawTime(px);
     drawTray(px);
+    drawNote(px);
     if (g_menu) drawMenu(px);
     if (g_style == ROMAN) return drawSheet(px);
     for (int i = 0; i < COUNT; i++) {

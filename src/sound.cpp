@@ -38,11 +38,28 @@ void playGameSound(int number) {
 struct Wave { int rate; std::vector<short> px; };
 static std::map<int, Wave> g_waves;
 
+// QFG3 has no recording of the thief's cue, only two notes for the music card: a glockenspiel, notes 94 and 95, a
+// sixtieth of a second apart. That is the ring of his blade.
+static void ringOfBlade(Wave& w) {
+    w.rate = 22050;
+    static const double note[2] = {1864.66, 1975.53}, part[3] = {1, 2.756, 5.404}, loud[3] = {1, 0.45, 0.12}, lasts[3] = {0.16, 0.07, 0.03};
+    for (int i = 0; i < w.rate * 7 / 10; i++) {
+        double s = 0;
+        for (int n = 0; n < 2; n++) {
+            double t = (double)i / w.rate - n / 60.0;
+            for (int k = 0; k < 3 && t >= 0; k++)
+                if (note[n] * part[k] < w.rate / 2) s += loud[k] * exp(-t / lasts[k]) * min(1.0, t * 2000) * sin(6.283185307 * note[n] * part[k] * t);
+        }
+        w.px.push_back((short)(s * 7000));
+    }
+}
+
 static const Wave* wave3(int number) {
     auto it = g_waves.find(number);
     if (it != g_waves.end()) return it->second.px.empty() ? 0 : &it->second;
     Wave& w = g_waves[number];
     w.rate = 0;
+    if (number == HERO_THIEF) return ringOfBlade(w), &w;
     char path[MAX_PATH];
     FILE* f;
     sprintf_s(path, "%s\\65535.MAP", g_folder);

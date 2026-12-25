@@ -31,6 +31,11 @@ enum { ACT_NEXT = 0x08, ACT_CHAR = 0x10, ACT_KIND = 0x2C, ACT_MODEL = 0x30, ACT_
        ACT_SIDE = 0x35C, ACT_WEAPON = 0x3D4, ACT_TARGET = 0x4B4, ACT_STATS = 0x608 };
 enum { BRAIN_STATE = 0x7C, STATE_DEAD = 0x8000, ACT_POS = 0x40, ACT_CELL = 0x80, ACT_ALERT = 0x2EC, ACT_AWARE = 0x5C8, CAN_AIM = 0x20 };
 enum { ST_HPMAX = 0x48, ST_HP = 0x4C, ST_SP = 0x50, ST_MP = 0x54 };
+
+bool heroDead() {
+    void *d = heroData(), *stats = d ? at<void*>(d, 0x80) : 0;
+    return stats && at<int>(stats, ST_HPMAX) > 0 && at<int>(stats, ST_HP) <= 0;
+}
 enum { STAT_STR, STAT_INT, STAT_AGI, STAT_VIT, STAT_LUCK, STAT_ATTACK = 6, STAT_DEFENCE, STAT_MAGIC };
 enum { MDL_NUMBER = 0x08, MDL_SKELETON = 0x0C, MDL_ZBUF = 0x24, MDL_VIEW = 0x38, MDL_RECT = 0x3C, MDL_VISIBLE = 0x4C, MDL_HIDDEN = 0x50,
        MDL_CHANNEL = 0x88, MDL_CHILDREN = 0xA0, MDL_POS = 0x140, MDL_YAW = 0x158 };
@@ -40,6 +45,9 @@ template <class R> static R call0(void* o, int slot) {
 }
 template <class R> static R call1(void* o, int slot, int a) {
     return ((R(__thiscall*)(void*, int))(*(void***)o)[slot / 4])(o, a);
+}
+template <class R> static R call3(void* o, int slot, int a, int b, int c) {
+    return ((R(__thiscall*)(void*, int, int, int))(*(void***)o)[slot / 4])(o, a, b, c);
 }
 template <class R> static R call2(void* o, int slot, int a, int b) {
     return ((R(__thiscall*)(void*, int, int))(*(void***)o)[slot / 4])(o, a, b);
@@ -58,7 +66,7 @@ static TakeHitFn origHeroHit;
 typedef void(__fastcall* MarkDirtyFn)(void* view, void* edx, const RECT* r);
 static MarkDirtyFn origMarkDirty;
 
-static struct { bool on, trace, everyone, noWay, noBows, soon; int might, excluded[16], excludedCount; DWORD grace; double close; int health; DWORD delay; } cfg;
+static struct { bool on, trace, everyone, frail, noWay, noBows, soon; int might, excluded[16], excludedCount; DWORD grace; double close; int health; DWORD delay; } cfg;
 static bool g_drawing;       // our own model drawing must not touch the room's repaint list
 static DWORD g_quietUntil;   // no battle before this, after running away
 static DWORD g_firstSeen, g_lastSeen;  // since when, and until when, someone has been at him
@@ -204,8 +212,10 @@ static u16* picture() { return g_px - sideWidth(); }
 
 static u16 pack(int r, int g, int b) { return (u16)((r >> 3) << 11 | (g >> 2) << 5 | b >> 3); }
 
+enum { ARMED = 900 };  // + kind of weapon: views of our own
+static const qfg4::View* viewOf(int n) { return n >= ARMED ? qfg4::armedView(n - ARMED) : qfg3::view(n); }
 static const qfg4::Cel* cel(int view, int loop, int n, const qfg4::View** v = 0) {
-    const qfg4::View* p = qfg3::view(view);
+    const qfg4::View* p = viewOf(view);
     if (v) *v = p;
     if (!p || loop >= (int)p->loops.size() || n < 0 || n >= (int)p->loops[loop].cels.size()) return 0;
     return &p->loops[loop].cels[n];
@@ -218,6 +228,16 @@ static void blit(int view, int loop, int n, double x, double y, double scale = 1
     if (!c) return;
     double sx = 2 * scale, sy = 2.4 * scale, left = x * 2, top = y * 2.4;
     bool mirror = v->loops[loop].mirror;
+    if (qfg4::painted(*c)) {
+        double mx = qfg4::MARGIN * sx, my = qfg4::MARGIN * sy;
+        RECT r = {max(-sideWidth(), (int)floor(left - mx)), max(0, (int)floor(top - my)),
+                  min(W + sideWidth(), (int)(left + c->w * sx + mx) + 1), min((int)H, (int)(top + c->h * sy + my) + 1)};
+        qfg4::Painting p(*c, mirror, left, top, sx, sy);
+        if ((view >= 23 && view <= 28) || (view >= ARMED && qfg4::hdSprites)) p.fade = 9;  // these are cut off at the thighs
+        qfg4::draw(p, g_px, g_w, r, sideWidth(), 0);
+        return;
+    }
+    if (c->px.empty()) return;
     for (int py = max(0, (int)ceil(top - 0.5)); py < H; py++) {
         int cy = (int)((py + 0.5 - top) / sy);
         if (cy >= c->h) break;
@@ -443,11 +463,11 @@ enum Move { IDLE, SWING, THRUST, PARRY, EVADE, BOLT, FROST, FLAME, LIGHTNING, FL
 struct Spell { int id, cost, power, loop, burst; };
 static const Spell g_spells[4] = {            // by button: Force Bolt, Frostbite, Flame Dart, Lightning Ball
     {101503, 12, 24, 1, 4}, {101505, 40, 60, 2, 5}, {101504, 10, 28, 0, 3}, {101506, 15, 42, 2, 5}};
-static const int g_moveTime[] = {0, 620, 560, 700, 650, 700, 700, 700, 700, 900, 350, 1500};
+static const int g_moveTime[] = {0, 620, 560, 700, 650, 700, 700, 700, 700, 900, 350, 2300};
 
 struct Button { RECT r; Move move; int view, loop; double x, y; };  // r in 640x480
 static Button g_buttons[] = {
-    {{0}, SWING, 550, 1, 0, 0},   {{0}, THRUST, 550, 2, 52, 0},   {{0}, PARRY, 550, 3, 0, 36},     {{0}, EVADE, 550, 4, 54, 36},
+    {{0}, SWING, 550, 1, 0, 0},   {{0}, THRUST, 550, 2, 52, 0},   {{0}, EVADE, 550, 3, 0, 36},     {{0}, PARRY, 550, 4, 54, 36},
     {{0}, BOLT, 552, 1, 0, 0},    {{0}, FROST, 552, 2, 52, 0},    {{0}, FLAME, 552, 3, 0, 36},     {{0}, LIGHTNING, 552, 4, 54, 36},
     {{0}, FLEE, 552, 6, 60, 10},
 };
@@ -466,6 +486,7 @@ struct Battle {
     void *hero, *who, *stats;
     int hp, hpMax, sp, spMax, mp, mpMax, blockSkill;
     bool shield, sword, knows[4];  // sword: draw him with one; QFG3 only has that with a shield
+    int arms;                 // the kind of weapon he holds
     int target, killer, aim;  // aim: whom the present move is meant for
     bool chosen;              // by the player
     int front, blows;         // who stands within reach of him, sword to sword (-1 = nobody), and how often it has struck from there
@@ -639,8 +660,8 @@ struct Battle {
         switch (digit) {
         case 7: order(casting ? BOLT : SWING); break;
         case 9: order(casting ? FROST : THRUST); break;
-        case 1: order(casting ? FLAME : PARRY); break;
-        case 3: order(casting ? LIGHTNING : EVADE); break;
+        case 1: order(casting ? FLAME : EVADE); break;
+        case 3: order(casting ? LIGHTNING : PARRY); break;
         case 5: case 0:
             if (magic) casting = !casting;
             else order(FLEE);
@@ -749,6 +770,7 @@ struct Battle {
         } else if (type == 0x80) oneOf(ARROW_HITS, 3);
         else playSound3(SPELL_LANDS);
         if (a.damage <= 0) return;
+        if (cfg.frail) a.damage *= 20;
         hp -= a.damage;
         lastHit = blow;
         const Cries& cry = cries(at<int>(at<void*>(hero, ACT_MODEL), MDL_NUMBER));
@@ -979,13 +1001,32 @@ struct Battle {
         case BOLT: case FROST: case FLAME: case LIGHTNING: view = 28; break;
         case FLEE: x -= 110 * t; break;
         case HIT: x -= 10 * sin(t * 3.14159); y += 5 * sin(t * 3.14159); break;
-        case FALL: y += 140 * t * t; break;
+        case FALL: {
+            // Struck, and then he goes to his knees and falls on his face. QFG3's large hero has no legs, so this is the one
+            // who dies in the rooms, as large as the other and with his feet as far down.
+            enum { REELS = 14, LIES = 80 };  // percent of the time
+            int p = (int)(t * 100);
+            if (p < REELS) {
+                x -= 10 * sin(t * 100 / REELS * 1.5708), y += 6 * sin(t * 100 / REELS * 1.5708);
+                break;
+            }
+            const qfg4::View* v = qfg3::view(43);
+            if (!v || v->loops[0].cels.empty()) return;
+            int cels = (int)v->loops[0].cels.size();
+            stand(43, 0, min(cels - 1, (p - REELS) * cels / (LIES - REELS)), 88, 190, 1.95);
+            return;
+        }
         default:
             if (state == WON) view = sword ? 26 : 27, loop = 1, t = 0.2;  // his sword held up high
             else y += now / 500 & 1;
             break;
         }
-        const qfg4::View* v = qfg3::view(view);
+        if (view != 28 && qfg4::armedView(arms)) {  // QFG3 has him with sword or dagger only
+            view = ARMED + arms;
+            if (arms != WITH_AXE) x -= 20;  // the long ones need room
+            loop = move == SWING ? 1 : move == THRUST ? 2 : move == EVADE ? 3 : move == PARRY || state == WON ? 4 : 0;
+        }
+        const qfg4::View* v = viewOf(view);
         if (!v) return;
         n = (int)(t * v->loops[loop].cels.size());
         stand(view, loop, n, x, y);
@@ -1089,8 +1130,8 @@ struct Battle {
         if (const char* p = k > 32 && k < 127 ? strchr(keys, (char)k) : 0) return order(g_buttons[p - keys].move);
         if (k == VK_SPACE || k == VK_RIGHT) order(SWING);
         else if (k == VK_UP) order(THRUST);
-        else if (k == VK_DOWN) order(PARRY);
-        else if (k == VK_LEFT) order(EVADE);
+        else if (k == VK_DOWN) order(EVADE);
+        else if (k == VK_LEFT) order(PARRY);
         else if (k == VK_ESCAPE) order(FLEE);
         else if (k == VK_TAB) pick(1);
     }
@@ -1171,21 +1212,32 @@ static void placeFoes(Battle& b) {
     }
 }
 
-// Draws his best hand weapon if he has none out. A shield he carries on his arm stays there; a bow, which
-// takes both hands, is put back afterwards.
+// Draws his best hand weapon if he has none out that suits him, a sword if there is a shield on his arm. The shield
+// comes off for any other. A bow, which takes both hands, is put back afterwards.
 struct ItemInfo { short type, flags, power, more[7]; };
 enum { ITEM_WEAPON = 2, ITEM_SHIELD = 3, FLAG_MELEE = 1, FLAG_THROWN = 2, INV_WEAPON = 0x10, INV_ARM = 0x14 };
 static const ItemInfo& itemInfo(int id) { return ((const ItemInfo*)0x50ACA8)[id - 0x18AED]; }
 
 static void drawWeapon() {
     void* inv = inventory();
-    if (at<void*>(inv, INV_WEAPON)) return;
+    auto putAway = [&](int slot) { call1<void>(inv, 0x08, (int)at<void*>(inv, slot)); };
+    void* arm = at<void*>(inv, INV_ARM);
+    if (arm && itemInfo(at<int>(arm, 0x14)).type == ITEM_SHIELD && !suitsHero(at<int>(arm, 0x14))) putAway(INV_ARM), arm = 0;
+    const bool shield = arm && itemInfo(at<int>(arm, 0x14)).type == ITEM_SHIELD;
+    if (void* out = at<void*>(inv, INV_WEAPON)) {
+        if (suitsHero(at<int>(out, 0x14))) {
+            if (shield && !goesWithShield(at<int>(out, 0x14))) putAway(INV_ARM);
+            return;
+        }
+        putAway(INV_WEAPON);
+    }
     void* best = 0;
     int power = 0;
     for (int id = 0x18AED; id < 0x18B80; id++) {
         const ItemInfo& i = itemInfo(id);
-        if (i.type != ITEM_WEAPON || !(i.flags & FLAG_MELEE) || i.power <= power) continue;
-        if (void* item = call2<void*>(inv, 0x18, id, 0)) best = item, power = i.power;
+        const int worth = i.power + (shield && goesWithShield(id) ? 1000 : 0);
+        if (i.type != ITEM_WEAPON || !(i.flags & FLAG_MELEE) || worth <= power || !suitsHero(id)) continue;
+        if (void* item = call2<void*>(inv, 0x18, id, 0)) best = item, power = worth;
     }
     if (best) call2<void>(inv, 0x00, (int)best, 1);
     logf("battle: weapon %d drawn", best ? at<int>(best, 0x14) : 0);
@@ -1296,8 +1348,8 @@ static void fight(std::vector<Comer>& comers, void* hero) {
     int startMp = b.mp;
     void* arm = at<void*>(inventory(), INV_ARM);
     b.shield = arm && itemInfo(at<int>(arm, 0x14)).type == ITEM_SHIELD;
-    void* weapon = at<void*>(inventory(), INV_WEAPON);
-    b.sword = b.shield || (weapon && !(itemInfo(at<int>(weapon, 0x14)).flags & FLAG_THROWN));
+    b.arms = weaponKind(weaponOut());
+    b.sword = b.shield || b.arms == WITH_SWORD;
     for (int i = 0; i < 4; i++) {
         b.knows[i] = call2<void*>(inventory(), 0x18, g_spells[i].id, 0) != 0;
         logf("battle: spell %d %s", g_spells[i].id, b.knows[i] ? "known" : "not known");
@@ -1382,7 +1434,7 @@ static void fight(std::vector<Comer>& comers, void* hero) {
             showPicture(picture());
             if (b.state != Battle::GOING) {
                 if (!over) over = b.now;
-                if (b.now - over > (b.state == Battle::FLED ? 0u : b.state == Battle::WON ? 2300u : 1700u)) break;
+                if (b.now - over > (b.state == Battle::FLED ? 0u : b.state == Battle::WON ? 2300u : 2900u)) break;
             }
         }
         memcpy(scene.data(), picture(), g_w * H * 2);
@@ -1401,7 +1453,7 @@ static void fight(std::vector<Comer>& comers, void* hero) {
     if (any && !beaten && b.state != Battle::QUIT) fade(scene, field);
     freezeGame(false);
     b.hp = min((b.hp * 100 + cfg.health - 1) / cfg.health, at<int>(b.stats, ST_HP));
-    if (wasArm && !at<void*>(inventory(), INV_ARM)) call2<void>(inventory(), 0x00, (int)wasArm, 1);
+    if (wasArm && !at<void*>(inventory(), INV_ARM) && itemInfo(at<int>(wasArm, 0x14)).type != ITEM_SHIELD) call2<void>(inventory(), 0x00, (int)wasArm, 1);
     static const char* const names[] = {"going", "won", "lost", "fled", "quit"};
     logf("battle: %s, hero health %d stamina %d mana %d", names[b.state], b.hp, b.sp, b.mp);
 
@@ -1443,6 +1495,7 @@ static void fight(std::vector<Comer>& comers, void* hero) {
 static void finishFight() {
     g_after.on = false;
     g_cheerFrom = g_after.state == Battle::WON ? GetTickCount() : 0;
+    if (g_after.state == Battle::LOST) g_deadFrom = max(1ul, GetTickCount() - 10000);  // he has fallen already
     void* hero = at<void*>(engine(), ENG_HERO);
     void* stats = at<void*>(heroData(), 0x80);
     if (g_after.state == Battle::LOST && hero)
@@ -1470,6 +1523,26 @@ bool battleTick() {
     if (!stats || at<int>(stats, ST_HP) <= 0) {
         g_firstSeen = 0;
         return false;
+    }
+    if (const char* give = getenv("QFG5_GIVE")) {  // for tests: puts these items into his pack and his hand, one after the other
+        static bool given;
+        if (!given) {
+            given = true;
+            for (const char* p = give; p; p = strchr(p, ',') ? strchr(p, ',') + 1 : 0) {
+                if (!call2<void*>(inventory(), 0x18, atoi(p), 0)) call3<void>(inventory(), 0x10, atoi(p), 1, 0);
+                if (void* item = call2<void*>(inventory(), 0x18, atoi(p), 0)) call2<void>(inventory(), 0x00, (int)item, 1);
+                void* arm = at<void*>(inventory(), 0x14);
+                logf("given %d, out %d arm %d", atoi(p), weaponOut(), arm ? at<int>(arm, 0x14) : 0);
+            }
+        }
+    }
+    if (const char* blow = getenv("QFG5_BLOW")) {  // for tests: strikes like this every two seconds (12 = under water)
+        static DWORD last = GetTickCount() + 6000;
+        if ((int)(GetTickCount() - last) > 2000) {
+            last = GetTickCount();
+            int msg[4] = {12, atoi(blow), 0, 0x4B0520};
+            call2<void>((u8*)hero + ACT_CHAR, 0x70, (int)msg, 0);
+        }
     }
     // A fight begins when someone who fights hand to hand has reached him, and a moment later. Archers do not begin one.
     // Whoever else has noticed him, or may, comes along.
@@ -1557,6 +1630,7 @@ void installBattle(const char*, const char* ini) {
     cfg.delay = (DWORD)(1000 * max(0.0, min(20.0, atof(delay))));
     cfg.trace = getenv("QFG5_TRACE") != 0;
     const char* might = getenv("QFG5_MIGHT");  // for tests: the hero hits this many times as hard
+    cfg.frail = getenv("QFG5_FRAIL") != 0;  // for tests: the hero is soon dead
     cfg.everyone = getenv("QFG5_EVERYONE") != 0;  // for tests: one attacker brings all the others in the room
     cfg.noWay = getenv("QFG5_NOWAY") != 0;  // for tests: archers farther off cannot be reached
     cfg.soon = getenv("QFG5_SOON") != 0;  // for tests: a fight begins from far off

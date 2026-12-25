@@ -233,6 +233,7 @@ static std::unique_ptr<View> parse(const Game& g, const Bytes& d) {
         loop.mirror = false;
         if (rd8(d, lp) != 0xFF) {
             loop.mirror = rd8(d, lp + 1) != 0;
+            loop.source = (int)rd8(d, lp);
             lp = head + loopSize * rd8(d, lp);
         }
         int cels = rd8(d, lp + 2);
@@ -279,12 +280,57 @@ static bool openGame(Game& g, const char* folder) {
     return true;
 }
 
+// The hero has the same poses in QFG3 and QFG4, but QFG4 left him fewer colours, and its brown waistcoat became pink.
+// So he is QFG3's wherever that game has the pose, in the blue trousers of QFG4 instead of green ones; and the poses that
+// only QFG4 has get QFG3's brown back.
+static bool heroOfQfg3(int number) {
+    static const int views[] = {0, 1, 2, 4, 5, 6, 7, 11, 14, 15, 20, 31, 33, 35, 38, 40, 43, 140, 385};
+    return (number >= 23 && number <= 28) || std::find(std::begin(views), std::end(views), number) != std::end(views);
+}
+
+static bool heroOfQfg4(int number) {
+    static const int views[] = {5, 16, 17, 22, 47, 48, 49, 53, 54, 56};
+    return std::find(std::begin(views), std::end(views), number) != std::end(views);
+}
+
+static void blueTrousers(View& v) {
+    for (int i = 0; i < 256; i++) {
+        u8* c = v.pal[i];
+        if (c[1] < c[0] || c[0] * 5 <= c[2] * 6) continue;  // not green
+        int g = c[1] * 21 / 20;
+        c[0] = (u8)(g * 19 / 25), c[1] = (u8)min(g, 255), c[2] = (u8)min(g * 27 / 25, 255);
+    }
+}
+
+static void brownWaistcoat(View& v) {
+    for (int i = 0; i < 256; i++) {
+        u8* c = v.pal[i];
+        if (c[0] <= 140 || c[0] * 10 < c[1] * 17 || c[1] <= c[2] || c[2] * 5 <= c[0] * 2) continue;  // not that pink
+        c[0] = (u8)(c[0] * 7 / 10), c[1] = (u8)(c[1] * 4 / 5), c[2] = (u8)(c[2] * 4 / 5);
+    }
+}
+
+// What the paintings of a view's pictures are called (painted.cpp).
+static void nameArt(View& v, int game, int number) {
+    if (number > 4095) return;
+    for (size_t l = 0; l < v.loops.size() && l < 64; l++)
+        for (size_t c = 0; c < v.loops[l].cels.size() && c < 64; c++)
+            v.loops[l].cels[c].art = game << 24 | number << 12 | (v.loops[l].source < 0 ? (int)l : v.loops[l].source) << 6 | (int)c;
+}
+
 static const View* getView(Game& g, int number) {
     auto it = g.views.find(number);
     if (it != g.views.end()) return it->second.get();
     std::unique_ptr<View>& v = g.views[number];
     try {
         v = parse(g, read(g, VIEW, number));
+        if ((&g == &g3 || &g == &g3people) && heroOfQfg3(number)) blueTrousers(*v);
+        if (&g == &g4 && heroOfQfg4(number)) brownWaistcoat(*v);
+        if (&g == &g3 && number == 43)  // dying on the battle screen, whose floor is black as his boots are
+            for (u8* c : v->pal)
+                if (max(c[0], max(c[1], c[2])) < 48) c[0] = (u8)(38 + c[0] / 3), c[1] = (u8)(38 + c[1] / 3), c[2] = (u8)(44 + c[2] / 3);
+        const int game = &g == &g4 ? 4 : &g == &g3 || &g == &g3people ? 3 : &g == &g1 ? 1 : 0;
+        if (game) nameArt(*v, game, number);
     } catch (const std::exception& e) {
         logf("%s view %d: %s", g.name, number, e.what());
         v.reset();
@@ -388,6 +434,7 @@ static const View* view2(int number) {
             }
             v->loops.push_back(std::move(loop));
         }
+        nameArt(*v, 2, number);
     } catch (const std::exception& e) {
         logf("Quest for Glory 2 view %d: %s", number, e.what());
         v.reset();
@@ -453,12 +500,29 @@ const View* cleanView(int game, int number) {
 // sheets of one size with the head always in the same place, so that he does not jump about when they are turned.
 // They will lie with the top to the right, so the head is replaced by one seen from the side which is upright then.
 const View* swimView(double tilt) {
-    static std::map<int, std::unique_ptr<View>> all;  // by tilt, in hundredths
-    int key = (int)(tilt * 100 + 0.5);
+    static std::map<int, std::unique_ptr<View>> all;  // by tilt, in hundredths, painted or not
+    int key = (int)(tilt * 100 + 0.5) * 2 + hdSprites;
     bool tried = all.count(key) != 0;
     std::unique_ptr<View>& made = all[key];
     enum { FROM = 2, FIRST = 1, LAST = 5, W = 80, H = 82, ABOVE = 16, HEAD = 7, BACK = 2 };  // ABOVE: room above the head for the arms
     if (tried) return made.get();
+    // Painted, he does the breaststroke of Quest for Glory 5's own hero, seen from the side: files 5-<tilt>-0-<frame>.
+    Loop stroke;
+    stroke.mirror = false;
+    for (int n = 0; n < STROKE; n++) {
+        Cel c;
+        c.w = W, c.h = H, c.dx = c.dy = 0, c.skip = 0;
+        c.px.assign(W * H, 0);
+        c.art = 5 << 24 | (int)(tilt * 57.2958 + 0.5) << 12 | n;
+        if (painted(c)) stroke.cels.push_back(c);
+    }
+    if (stroke.cels.size() == STROKE) {
+        made.reset(new View());
+        memset(made->pal, 0, sizeof made->pal);
+        memset(made->clear, 0, sizeof made->clear);
+        made->loops.assign(1, stroke);
+        return made.get();
+    }
     const View *v = cleanView(4, 17), *side = view(5);
     if (!v || (int)v->loops.size() <= FROM || v->loops[FROM].cels.size() <= LAST || !side || side->loops[0].cels.empty()) return 0;
     const Cel& face = side->loops[0].cels[0];  // he stands facing right
@@ -530,14 +594,14 @@ bool openOther(int game, const char* folder) {
 }
 
 const View* viewOf(int game, int number) {
-    return game == 4 ? view(number) : game == 2 ? view2(number) : getView(game == 1 ? g1 : g3people, number);
+    return game == FOLK ? folkView(number) : game == 4 ? view(number) : game == 2 ? view2(number) : getView(game == 1 ? g1 : g3people, number);
 }
 
 }  // namespace qfg4
 
 namespace qfg3 {
 
-bool open(const char* folder) { return qfg4::openGame(qfg4::g3, folder); }
+bool open(const char* folder) { return qfg4::g3.vol || qfg4::openGame(qfg4::g3, folder); }
 const qfg4::View* view(int number) { return qfg4::getView(qfg4::g3, number); }
 
 bool picture(int number, qfg4::View& out) {
