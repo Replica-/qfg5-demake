@@ -1,5 +1,5 @@
 """Kokeeno's shield: larger and before his hand, as in QFG5. guide|paint -> c_kokeeno_n.png"""
-import sys; A=sys.argv[1:]; R='D:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']; sys.argv=sys.argv[:1]
+import sys; A=sys.argv[1:]; R='E:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']; sys.argv=sys.argv[:1]
 import numpy as np
 from PIL import Image,ImageDraw,ImageFilter
 SH=[(300,404),(340,396),(384,384),(430,396),(476,408),(478,520),(462,590),(430,650),(386,700),(344,650),(312,590),(298,520)]

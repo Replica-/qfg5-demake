@@ -1,4 +1,4 @@
-import sys; R='D:/development/qfg5-demake/'; sys.path[:0]=[R+'tools']
+import sys; R='E:/development/qfg5-demake/'; sys.path[:0]=[R+'tools']
 import numpy as np, model3d as M
 from PIL import Image,ImageDraw
 f=sys.argv[1] if len(sys.argv)>1 else 'c_sarra_P'

@@ -1,5 +1,5 @@
 """After kattaq3.py: plain fur instead of tabby stripes, the QFG3-like head on the body. guide marrak:b sarra:a | paint | join name:headtake:bodytake -> c_<name>_u.png"""
-import sys; A=sys.argv[1:]; R='D:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']; sys.argv=sys.argv[:1]
+import sys; A=sys.argv[1:]; R='E:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']; sys.argv=sys.argv[:1]
 import numpy as np, scipy.ndimage as nd
 from PIL import Image,ImageDraw,ImageFilter
 G=np.array((108,132,96.)); BOX={'marrak':(200,30,620,579),'sarra':(130,16,570,591)}; AT={'marrak':(302,34),'sarra':(234,19)}

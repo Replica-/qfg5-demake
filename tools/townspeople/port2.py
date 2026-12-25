@@ -1,5 +1,5 @@
 """6c's body with the face of his QFG2 portrait. port.py draw | (fooocus python) port.py paint | port.py page"""
-import os,sys; R='D:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path.insert(0,R+'tools')
+import os,sys; R='E:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path.insert(0,R+'tools')
 import numpy as np
 from PIL import Image,ImageDraw,ImageFilter
 BOX=(330,80,540,340); BIG=(840,1040); WAYS={'fit1':(6,.42),'fit2':(1,.42)}; what=sys.argv[1]

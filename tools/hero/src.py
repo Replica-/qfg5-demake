@@ -1,5 +1,5 @@
 """The hero's cels in the colours the game shows them, and as soft enlargements for the painter."""
-import sys; sys.path[:0]=['D:/development/qfg5-demake/build/hero']
+import sys; sys.path[:0]=['E:/development/qfg5-demake/build/hero']
 import numpy as np, frames
 from scipy import ndimage as nd
 from PIL import Image

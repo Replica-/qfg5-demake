@@ -1,6 +1,6 @@
 # her head painted large from version B: front (frame 6) and side (standing), side by side
 import sys,os
-W='D:/development/qfg5-demake/build/people/'; F='C:/development/fooocus/Fooocus_win64_2-5-0/Fooocus'
+W='E:/development/qfg5-demake/build/people/'; F='C:/development/fooocus/Fooocus_win64_2-5-0/Fooocus'
 import numpy as np
 from PIL import Image,ImageFilter
 b=Image.open(W+'kv_B2.png').convert('RGB'); S=Image.new('RGB',(1152,768),(108,132,96))

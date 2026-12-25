@@ -1,5 +1,5 @@
 """frames/<anim>-<n>.png of puppet.py -> art/hero/10-<model>-<loop>-<cel>.png (and p): the game's own point in the middle of the picture's foot line."""
-import glob,os,shutil; R='D:/development/qfg5-demake/'; W=R+'build/folk/'
+import glob,os,shutil; R='E:/development/qfg5-demake/'; W=R+'build/folk/'
 import numpy as np
 from PIL import Image
 K,M=8.4,3; OX,OY=100,300

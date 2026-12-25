@@ -1,5 +1,5 @@
 """After kattabody.py join: Marrak's even waistcoat, bare tan chest and necklace of feathers. guide -> d_marrak4.png; paint -> v_marrak4_*.png; join <take> -> c_marrak_w.png"""
-import sys; A=sys.argv[1:]; R='D:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']; sys.argv=sys.argv[:1]
+import sys; A=sys.argv[1:]; R='E:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']; sys.argv=sys.argv[:1]
 import numpy as np, scipy.ndimage as nd
 from PIL import Image,ImageDraw,ImageFilter
 BOX=(240,176,572,610); K=4

@@ -2,7 +2,7 @@
 import numpy as np
 from PIL import Image,ImageDraw,ImageFilter
 from scipy import ndimage as nd
-W='D:/development/qfg5-demake/build/folk/'; SKIN=(206,146,104)
+W='E:/development/qfg5-demake/build/folk/'; SKIN=(206,146,104)
 SRC={'kokeeno':'c_kokeeno_d','guard':'c_guard_e','ferrari':'ferrari_port_fit1','julanar':'c_julanar_d','ann':'c_ann_d','gort':'c_gort_c','town':'c_town_d'}
 def smooth(p,n=3):
     p=np.array(p,float)

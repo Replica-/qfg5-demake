@@ -1,5 +1,5 @@
 """Paints over f_<name>.png (feet.py) and takes the part shown by m_<name>.png. again.py [name ..] with Fooocus's Python; page with 'page'"""
-import sys; A=sys.argv[1:]; R='D:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']
+import sys; A=sys.argv[1:]; R='E:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']
 import numpy as np
 from PIL import Image,ImageFilter,ImageDraw
 T={'gort':(1,"big hulking gentle giant with pale sage green skin, square flat topped head with short cropped black hair, heavy brow, small sad eyes, long upper lip, heavy jaw, closed mouth, broad sloping shoulders, long arms hanging down, large hands, bare forearms, sleeveless dark green vest open over a brown short sleeved linen shirt, ragged black knee length breeches, bare calves, big brown leather shoes"),

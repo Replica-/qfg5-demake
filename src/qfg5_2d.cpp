@@ -62,6 +62,8 @@ struct Rule {
     int every;          // frames of QFG5 to one picture, for somebody who stays where he is; 0 = by the clock
 };
 static std::map<int, std::map<int, Rule>> g_rules;  // model -> animation (-1 = any other) -> sprite
+struct Fit { double size, up; };
+static std::map<int, Fit> g_fit;  // model -> what brings our picture to the size and place of the 3D figure
 static bool g_have[5];                              // which of the older games could be opened
 enum { RIGHT, LEFT, FRONT, BACK, FRONT_RIGHT, FRONT_LEFT, BACK_RIGHT, BACK_LEFT };
 
@@ -77,6 +79,12 @@ static bool parseRule(char* line, int lineNo) {
     char *ctx = 0, *f[4];
     for (int i = 0; i < 4; i++)
         if (!(f[i] = strtok_s(i ? 0 : line, " \t\r\n", &ctx))) return i == 0;
+    if (!strcmp(f[0], "fit")) {
+        double size = atof(f[2]) / 100;
+        if (size < 0.2 || size > 5) return false;
+        g_fit[atoi(f[1])] = {size, atof(f[3])};
+        return true;
+    }
     int model = atoi(f[0]), a0 = -1, a1 = -1, n = 0;
     if (*f[1] != '*' && sscanf_s(f[1], "%d-%d", &a0, &a1) == 1) a1 = a0;
     if (model != HERO && !g_people) return true;
@@ -296,6 +304,10 @@ static bool place(void* m, State& s, Placed& p) {
     // A standing hero is this many pixels tall in each game. Their 320x200 pixels were 1.2 times as tall as wide.
     static const double heroPixels[5] = {0, 48, 48, 55, 55};
     const double tall = r.game == qfg4::FOLK ? 55 : heroPixels[r.game];
+    // The old figures stand a little above their spot, and the lens of QFG5 shows its own a little below theirs.
+    static const double LOWER = 1.5;
+    auto fit = g_fit.find(who);
+    const double size = r.size * (fit == g_fit.end() ? 1 : fit->second.size), up = r.up - LOWER + (fit == g_fit.end() ? 0 : fit->second.up);
     // The old games showed the next frame of a walk with every step, so feet stay where they are put down.
     // Quest for Glory 5 often stops a model's clock while it moves, which must not freeze the legs.
     int frame = max(0, min(cels - 1, (int)(t * cels)));
@@ -303,7 +315,7 @@ static bool place(void* m, State& s, Placed& p) {
     if (r.every) frame = max(0, min(cels - 1, at<int>(skel, SKEL_FRAME) / r.every));
     else
     if (r.walk || (moving && !ticking && !r.sit))
-        frame = (int)fmod(s.gone * tall * 1.2 / (cfg.height * r.size) / r.step, cels);
+        frame = (int)fmod(s.gone * tall * 1.2 / (cfg.height * size) / r.step, cels);
     else if (r.centre && !ticking)  // afloat: keep the arms going
         frame = now / 150 % cels;
     if (r.swim && !blow) frame = now / (cels == qfg4::STROKE ? 110 : 170) % cels;  // an even stroke, whatever the game's own clock does
@@ -315,12 +327,12 @@ static bool place(void* m, State& s, Placed& p) {
         logf("pose %lu anim %d time %.3f moved %lu view %d loop %d cel %d at %.2f %.2f", now, number, t,
              now - s.moved, r.views[dir], r.loop[dir], (int)(p.cel - &loop.cels[0]), at<double>(m, MDL_POS), at<double>(m, MDL_POS + 8));
 
-    p.sy = cfg.height * k / tall * r.size;
+    p.sy = cfg.height * k / tall * size;
     p.sx = p.sy / 1.2;
     double ox = p.cel->w / 2 - p.cel->dx;
     if (p.flip) ox = p.cel->w - ox;
     p.left = ax - ox * p.sx;
-    p.top = ay - (p.cel->h - p.cel->dy + r.up) * p.sy;
+    p.top = ay - (p.cel->h - p.cel->dy + up) * p.sy;
     if (r.centre) {
         RECT b;
         bool any = false;
@@ -364,6 +376,34 @@ static void noteSeen(void* m) {
     }
 }
 
+// For tests: the pixels of the 3D figure (with what he carries), the game's own box around him, and the pixels of our picture.
+static RECT g_solid;
+static void noteFit(void* m, State& s, const Placed& p) {
+    static std::map<std::vector<int>, int> seen;
+    void *skel = at<void*>(m, MDL_SKELETON), *anim = at<void*>(skel, SKEL_ANIM);
+    if (!at<int>(m, MDL_VISIBLE) || !anim) return;
+    std::vector<int> key = {g_room, at<int>(m, MDL_NUMBER), at<int>(anim, ANIM_NUMBER), s.sector, qfg4::hdSprites, at<int>(skel, SKEL_FRAME) / 4};
+    if (++seen[key] != 3) return;
+    RECT a = g_solid, b, c = {99999, 99999, -99999, -99999};
+    bool any = false;
+    unionRect(m, b, any);
+    qfg4::Painting art(*p.cel, p.flip, p.left, p.top, p.sx, p.sy);
+    art.flat = p.flat, art.hx = p.hx, art.hy = p.hy, art.side = p.side;
+    bool has = qfg4::painted(*p.cel);
+    for (int y = (int)p.top - 20; y < p.top + p.cel->h * p.sy + 20; y++)
+        for (int x = (int)p.left - 20; x < p.left + p.cel->w * p.sx + 20; x++) {
+            int out[4] = {0, 0, 0, 0}, i = (int)floor((x + 0.5 - p.left) / p.sx), j = (int)floor((y + 0.5 - p.top) / p.sy);
+            if (has) art.at(x, y, 1, out);
+            else if (i >= 0 && j >= 0 && i < p.cel->w && j < p.cel->h) {
+                int q = p.cel->px[j * p.cel->w + (p.flip ? p.cel->w - 1 - i : i)];
+                out[3] = q == p.cel->skip || p.view->clear[q] ? 0 : 255;
+            }
+            if (out[3] > 127) c.left = min(c.left, (LONG)x), c.right = max(c.right, (LONG)x + 1), c.top = min(c.top, (LONG)y), c.bottom = max(c.bottom, (LONG)y + 1);
+        }
+    logf("fit room %d model %d anim %d sector %d hd %d frame %d scale %.3f foot %.0f %.0f model %ld %ld %ld %ld all %ld %ld %ld %ld ours %ld %ld %ld %ld cel %d", key[0], key[1], key[2], key[3], key[4],
+         at<int>(skel, SKEL_FRAME), p.sy, p.left, p.top, a.left, a.top, a.right, a.bottom, b.left, b.top, b.right, b.bottom, c.left, c.top, c.right, c.bottom, p.cel->art);
+}
+
 static void __fastcall hookTransform(void* m, void*) {
     origTransform(m, 0);
     if (cfg.trace) noteSeen(m);
@@ -376,7 +416,9 @@ static void __fastcall hookTransform(void* m, void*) {
     memcpy(s.pos, pos, sizeof s.pos);
     Placed p;
     // The sprite can reach past the model, so have the backdrop repainted there as well.
-    if (g_enabled && place(m, s, p)) ((MarkDirtyFn)ADDR_MARKDIRTY)(at<void*>(m, MDL_VIEW), &p.rect);
+    if (g_enabled && place(m, s, p)) {
+        ((MarkDirtyFn)ADDR_MARKDIRTY)(at<void*>(m, MDL_VIEW), &p.rect);
+    }
 }
 
 // ---- drawing -------------------------------------------------------------------------------
@@ -417,6 +459,23 @@ static void __fastcall hookDraw(void* m, void*) {
     for (int y = 0; y < rh; y++) {
         memcpy(&g_oldColor[y * rw], color + (r.top + y) * pitch + r.left * 2, rw * 2);
         memcpy(&g_oldZ[y * rw], zbuf + (r.top + y) * pitch + r.left * 2, rw * 2);
+    }
+    if (cfg.trace) {
+        g_solid = {99999, 99999, -99999, -99999};
+        for (int y = 0; y < rh; y++) memset(zbuf + (r.top + y) * pitch + r.left * 2, 0xFF, rw * 2);  // nothing in front of him
+        g_depth++;
+        origDraw(m, 0);
+        g_depth--;
+        for (int y = 0; y < rh; y++) {
+            u16* zp = (u16*)(zbuf + (r.top + y) * pitch) + r.left;
+            for (int x = 0; x < rw; x++)
+                if (zp[x] != 0xFFFF)
+                    g_solid.left = min(g_solid.left, r.left + x), g_solid.right = max(g_solid.right, r.left + x + 1), g_solid.top = min(g_solid.top, r.top + y),
+                    g_solid.bottom = max(g_solid.bottom, r.top + y + 1);
+            memcpy(color + (r.top + y) * pitch + r.left * 2, &g_oldColor[y * rw], rw * 2);
+            memcpy(zp, &g_oldZ[y * rw], rw * 2);
+        }
+        noteFit(m, s, p);
     }
     g_depth++;
     origDraw(m, 0);
@@ -630,6 +689,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void*) {
     installChooser(g_dir, ini);
     installRun(ini);
     installPortraits(g_dir, ini);
+    installBoxes(g_dir, ini);
     installBackgrounds(g_dir, ini);
     CloseHandle(CreateThread(0, 0, hotkeyThread, 0, 0, 0));
     return TRUE;

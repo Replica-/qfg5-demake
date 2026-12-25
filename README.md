@@ -156,6 +156,8 @@ The hero has a painted face, `portrait.png`, there and in the round frame of the
 QFG2. His mouth does not move, QFG5 has one picture of him. `dist\portraits.txt` is the list;
 `Portraits=0` under `[sprites]` brings the QFG5 faces back.
 
+Message boxes, the main menu and their buttons are drawn in marble and gold (`boxes.png`); `Boxes=0` under `[sprites]` brings QFG5's back.
+
 A double click makes the hero run even if the mouse moves a little between the clicks or he is already on his way.
 `EasyRun=0` under `[controls]` brings back the game's own handling. `RunSpeed=130` and `RunStamina=150` make him run 30%
 faster and use half as much stamina again per second; 100 is the original for both.

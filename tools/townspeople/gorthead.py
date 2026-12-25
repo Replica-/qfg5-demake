@@ -1,4 +1,4 @@
-import sys; R='D:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']; sys.argv=sys.argv[:1]
+import sys; R='E:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']; sys.argv=sys.argv[:1]
 import numpy as np
 from PIL import Image
 import people as P; run=P.painter()

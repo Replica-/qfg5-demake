@@ -1,5 +1,5 @@
 """Sarra's seat: a plain cut stump, straight sides, no roots (the user found them out of place). Works on c_sarra_y.png as sarratiara.py leaves it (kept as c_sarra_S.png). guide -> d_sarra12.png; paint -> v_sarra12_*.png; join <take> -> c_sarra_y.png (- = as drawn)"""
-import os,shutil,sys; A=sys.argv[1:]; R='D:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']; sys.argv=sys.argv[:1]
+import os,shutil,sys; A=sys.argv[1:]; R='E:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']; sys.argv=sys.argv[:1]
 import numpy as np, scipy.ndimage as nd
 from PIL import Image,ImageDraw
 G=nd.gaussian_filter; y,x=np.mgrid[0:1088,0:832].astype(float); GR=np.array((108,132,96.)); BOX=(150,540,630,1068)

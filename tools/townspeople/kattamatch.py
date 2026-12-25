@@ -1,5 +1,5 @@
 """After kattaarms.py join: slimmer arms, and the fur in the colours of QFG5's own figures. c_<name>_x.png -> c_<name>_z.png"""
-import sys; R='D:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']
+import sys; R='E:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']
 import numpy as np, scipy.ndimage as nd, model3d as M3
 from PIL import Image,ImageDraw
 G=np.array((108,132,96.)); y,x=np.mgrid[0:1088,0:832].astype(float)

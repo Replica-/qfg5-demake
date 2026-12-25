@@ -1,6 +1,6 @@
 """The kattas taken apart, so that they can move: the figure without arms (Sarra also without stump and pipes), the arms, the pipes, one banana.
 plates.py guide -> e_*.png; paint -> u_*_<take>.png"""
-import sys; A=sys.argv[1:]; R='D:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools',W]
+import sys; A=sys.argv[1:]; R='E:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools',W]
 import numpy as np, scipy.ndimage as nd
 from PIL import Image,ImageDraw
 G=nd.gaussian_filter; GR=np.array((108,132,96.)); y,x=np.mgrid[0:1088,0:832].astype(float)

@@ -1,5 +1,5 @@
 """Sarra's clothes as in QFG5: open collar with yellow trim over a dark green piece, short bodice, bare waist, trimmed purple band. From c_sarra_P.png (after sarrapipes.py). guide -> d_sarra8.png; paint -> v_sarra8_*.png; join <take> -> c_sarra_y.png (- = as drawn)"""
-import sys; A=sys.argv[1:]; R='D:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']; sys.argv=sys.argv[:1]
+import sys; A=sys.argv[1:]; R='E:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']; sys.argv=sys.argv[:1]
 import numpy as np, scipy.ndimage as nd
 from PIL import Image,ImageDraw
 BOX=(228,226,440,503); y,x=np.mgrid[0:1088,0:832].astype(float); G=nd.gaussian_filter

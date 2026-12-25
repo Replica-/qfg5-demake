@@ -1,5 +1,5 @@
 """After feathers.py (Marrak) and kattabody.py join (Sarra): arms with muscle and fur, not smooth like sleeves. guide -> d_<name>5.png; paint; join name:take -> c_<name>_x.png"""
-import sys; A=sys.argv[1:]; R='D:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']
+import sys; A=sys.argv[1:]; R='E:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']
 import importlib.util as iu; sys.argv=['x','none']
 import numpy as np, scipy.ndimage as nd
 from PIL import Image,ImageDraw,ImageFilter

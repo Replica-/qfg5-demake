@@ -1,5 +1,5 @@
 """Where the joints of QFG5's figure are on our painting's canvas (832x1088), frame by frame."""
-import sys; R='D:/development/qfg5-demake/'; sys.path[:0]=[R+'tools']
+import sys; R='E:/development/qfg5-demake/'; sys.path[:0]=[R+'tools']
 import numpy as np, model3d as M
 WHO={'marrak':(37,26,15.29,416),'sarra':(38,24,15.46,373.3)}   # model, turn, pixels to a unit, middle
 def project(name,p):

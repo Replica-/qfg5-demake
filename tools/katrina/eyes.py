@@ -1,7 +1,7 @@
 # Katrina's eyes in the two large pictures: dark brown irises, pupil, a small light, a firmer lash line
 import numpy as np, os, shutil
 from PIL import Image
-D='D:/development/qfg5-demake/tools/katrina/'; B='D:/development/qfg5-demake/build/people/'
+D='E:/development/qfg5-demake/tools/katrina/'; B='E:/development/qfg5-demake/build/people/'
 for s in ('front','side'):
     if not os.path.exists(B+'k_%s_pale.png'%s): shutil.copy(D+'katrina_%s.png'%s,B+'k_%s_pale.png'%s)
 def disc(a,cx,cy,rx,ry,col,w,soft=.35,top=None):

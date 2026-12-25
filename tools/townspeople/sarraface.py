@@ -1,5 +1,5 @@
 """More light and shadow in Sarra's face, several versions. guide -> d_sf_<v>.png; paint -> v_sf_<v>.png; page -> sarra_faces.png; use <v> -> c_sarra_y.png (the earlier one: c_sarra_y0.png)"""
-import os,shutil,sys; A=sys.argv[1:]; R='D:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools',W]; sys.argv=sys.argv[:1]
+import os,shutil,sys; A=sys.argv[1:]; R='E:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools',W]; sys.argv=sys.argv[:1]
 import numpy as np, scipy.ndimage as nd
 from PIL import Image,ImageDraw,ImageFilter
 BOX=(262,54,436,282); V={'B':(.55,0,None),'C':(.9,0,None),'D':(1.25,0,None),'E':(.9,0,(1,.36)),'F':(1.25,0,(3,.42)),'G':(.8,1,(6,.34))}

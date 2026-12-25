@@ -1,6 +1,6 @@
 """Marrak (turned 26 degrees to our right, legs apart, bananas in his hand) and Sarra (24 degrees, one leg drawn up, playing the pan pipes) drawn as they stand and sit in QFG5,
 with the cat heads of the earlier paintings. -> c_marrakt_0.png, c_sarrat_0.png, then model.py guide and paint"""
-W='D:/development/qfg5-demake/build/folk/'
+W='E:/development/qfg5-demake/build/folk/'
 exec(open(W+'turned.py',encoding='utf-8').read().split("# --- guard, facing right")[0])
 import scipy.ndimage as nd
 def frame(p,k,cx,top):

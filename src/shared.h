@@ -63,6 +63,9 @@ void topbarNote(const char* text);      // a few words under the bar for some se
 // portraits.cpp
 void installPortraits(const char* dir, const char* ini);
 
+// boxes.cpp
+void installBoxes(const char* dir, const char* ini);
+
 // run.cpp
 void installRun(const char* ini);
 extern bool g_easyRun;

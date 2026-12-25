@@ -1,5 +1,5 @@
 """All animations of a model: list them, or draw every nth frame. frames.py list 37 | frames.py draw <model> <anim> <turn> <count> out.png"""
-import sys; A=sys.argv[1:]; R='D:/development/qfg5-demake/'; sys.path[:0]=[R+'tools']
+import sys; A=sys.argv[1:]; R='E:/development/qfg5-demake/'; sys.path[:0]=[R+'tools']
 import numpy as np, model3d as M
 from PIL import Image,ImageDraw
 if A[0]=='list':

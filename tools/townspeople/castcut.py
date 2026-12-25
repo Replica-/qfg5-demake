@@ -1,17 +1,21 @@
 """c_<name>_<way>.png -> cut out, as high as his model is beside the hero's, art/hero/10-<number>-<loop>-<cel>.png (and p). castcut.py sheet|save"""
-import sys; R='D:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools',W]
+import sys; R='E:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools',W]
 import numpy as np
 from PIL import Image,ImageDraw,ImageFilter
 from scipy import ndimage as nd
 K=8.4; M=3
 #      name: way, model, animation it is measured in, number, loop
-USE={'ferrari':('g',46,4600,46,0),'guard':('w',45,4521,45,0),'guard42':('w',42,4221,42,0),'guard44':('w',44,4421,44,0),'guard43':('w',43,4312,43,0),'marrak':('y',37,3701,37,0),'sarra':('y',38,3801,38,0),'arestes':('n',51,5100,51,0),'ann':('x',52,5204,52,0),'julanar':('n',54,5403,54,0),'facs':('n',50,5001,50,0),'banker':('n',57,5703,57,0),
+USE={'ferrari':('g',46,4600,46,0),'guard':('w',45,4521,45,0),'guard42':('w',42,4221,42,0),'guard44':('w',44,4421,44,0),'guard43':('w',43,4312,43,0),'marrak':('y',37,3701,37,0),'sarra':('y',38,3801,38,0),'arestes':('n',51,5100,51,0),'ann':('x',52,5204,52,0),'julanar':('z',54,5403,54,0),'facs':('n',50,5001,50,0),'banker':('n',57,5703,57,0),
  'gort':('n',32,3207,32,0),'minos':('d',33,3300,33,0),'fenris':('c',63,6300,63,0),'sibyl':('n',64,6400,64,0),'queen':('d',66,6600,66,0),'kokeeno':('sp',30,3000,30,0),'town':('n',72,7205,72,0)}
 SAME={'guard':('guardturn',(28,108,99),(28,108,99)),'guard42':('guardturn',(30,112,104),(166,34,140)),'guard44':('guardside',(98,42,120),(168,30,36)),'guard43':('guardside',(44,70,150),(30,40,140))}  # picture of, waistcoat, the rest
 def source(name,way):
+    global CLOSE; CLOSE=0
     im=Image.open(W+f'c_{SAME[name][0] if name in SAME else name}_{way}.png').convert('RGB')
     if name=='ferrari':   # the dark line under his shoes
         q=np.asarray(im).copy(); f=(q.max(2)<52)&(np.arange(q.shape[0])[:,None]>1022); q[nd.binary_dilation(f,iterations=2)&(np.arange(q.shape[0])[:,None]>1022)]=(108,132,96); im=Image.fromarray(q)
+    if name=='julanar':   # the folds of her sleeves had the ground's green; her body the colour of her face
+        q=np.asarray(im).astype(float); h,w=q.shape[:2]; y,x=np.mgrid[:h,:w]; band=(y>300)&(y<592)&((x<332)|(x>488)); white=(q.min(2)>165)&band; near=nd.binary_closing(white,iterations=15)&band; f=near&~white&(q[...,1]>=q[...,0]-4); f=nd.gaussian_filter(f.astype(float),1.2)[...,None]; q=q*(1-f)+(np.array([186,192,190.])+(q.mean(2,keepdims=True)-120)*.35)*f
+        s=(y>285)&(y<610)&(x>345)&(x<478)&(q[...,0]>q[...,1]*1.25)&(q[...,2]>q[...,1]*.7)&(q[...,0]>150); s=nd.gaussian_filter(nd.binary_opening(s,iterations=2).astype(float),1.5)[...,None]; q=q+np.array([8,20,18.])*s; im=Image.fromarray(q.clip(0,255).astype('uint8'))
     if name=='minos':   # the shadow beside his boots, and a red speck on one
         d=ImageDraw.Draw(im); g=im.getpixel((620,900)); d.polygon([(471,975),(545,975),(545,1060),(425,1060),(432,1034),(452,1026),(466,1008)],fill=g); d.rectangle((490,818,506,868),fill=g); d.polygon([(466,822),(491,818),(490,868),(466,868)],fill=(8,8,8))
     return dyed(im,*SAME[name][1:],SAME[name][0]=='guardside') if name in SAME else im
@@ -20,6 +24,7 @@ def dyed(im,vest,rest,side=False):   # everything teal anew; the waistcoat is wh
     B=Image.new('L',im.size); ImageDraw.Draw(B).polygon([(584,600),(560,592),(560,425),(628,425),(628,1050),(562,1050),(578,850)] if side else [(474,512),(512,512),(516,670),(534,760),(528,890),(498,1000),(450,1060),(452,960),(462,860)],fill=255); m[np.asarray(B)>0]=0   # not the blade
     y=np.arange(a.shape[0])[:,None,None]; v=(y>VEST[0])&(y<VEST[1]); c=np.where(v,np.array(vest,float),np.array(rest,float))*np.clip(l,.25,2.2); return Image.fromarray((a*(1-m)+c*m).clip(0,255).astype('uint8'))
 VEST=(200,560)
+CLOSE=0
 def cutout(im,shade=True):
     a=np.asarray(im.convert('RGB')).astype(float); h,w=a.shape[:2]; y,x=np.mgrid[:h,:w]; u,v=x/w-.5,y/h-.5
     A=np.stack([np.ones_like(u),u,v,u*u,v*v,u*v,u**4,v**4],-1); ok=np.minimum(np.minimum(x,w-1-x),np.minimum(y,h-1-y))<40
@@ -29,6 +34,7 @@ def cutout(im,shade=True):
     d=nd.gaussian_filter(d,.8); lab,_=nd.label(d<17); edge=np.unique(np.r_[lab[0],lab[-1],lab[:,0],lab[:,-1]]); out=np.isin(lab,edge[edge>0])
     size=np.bincount(lab.ravel()); hole=(lab>0)&~out&(size[lab]>260)&(nd.uniform_filter(d,5)<11); out|=hole
     fig=nd.binary_opening(~out,iterations=2); l,n=nd.label(fig); s=np.bincount(l.ravel()); s[0]=0; fig=(l>0)&(s[l]>s.max()*.02)
+    if CLOSE: fig|=nd.binary_closing(np.pad(fig,40),iterations=CLOSE)[40:-40,40:-40]&(a.min(2)>118)     # white sleeves on a light ground
     fig=nd.binary_erosion(fig,iterations=1); al=nd.gaussian_filter(fig.astype(float),1.1)
     i=nd.distance_transform_edt(~nd.binary_erosion(fig,iterations=3),return_distances=False,return_indices=True); rim=~nd.binary_erosion(fig,iterations=3); a[rim]=a[i[0],i[1]][rim]  # no green on the rim
     return Image.fromarray(np.dstack([a,al*255]).clip(0,255).astype('uint8'))

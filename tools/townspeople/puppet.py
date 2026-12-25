@@ -1,6 +1,6 @@
 """The kattas in motion: the painted parts of plates.py laid on the joints of QFG5's own figures, frame by frame.
 puppet.py parts -> z_parts.npz (once); puppet.py draw <name> <anim> [every] -> f_<anim>.png (a sheet) and frames/<anim>-<n>.png"""
-import sys,os; A=sys.argv[1:]; R='D:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools',W]; sys.argv=sys.argv[:1]
+import sys,os; A=sys.argv[1:]; R='E:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools',W]; sys.argv=sys.argv[:1]
 import numpy as np, scipy.ndimage as nd, json
 from PIL import Image,ImageDraw
 import joints as J, plates as T

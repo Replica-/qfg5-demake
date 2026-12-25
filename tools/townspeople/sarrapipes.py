@@ -1,5 +1,5 @@
 """Sarra's pan pipes held aslant as in QFG5 (flute.py measures it). After `sarraface.py use C` (c_sarra_C.png). guide -> d_sarra7.png; paint -> v_sarra7_*.png; join <take> -> c_sarra_y.png (- = as drawn)"""
-import sys; A=sys.argv[1:]; R='D:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']; sys.argv=sys.argv[:1]
+import sys; A=sys.argv[1:]; R='E:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']; sys.argv=sys.argv[:1]
 import numpy as np, scipy.ndimage as nd
 from PIL import Image,ImageDraw
 S=6; BOX=(262,150,466,417); LEAN=np.tan(np.radians(8)); TOP=206.

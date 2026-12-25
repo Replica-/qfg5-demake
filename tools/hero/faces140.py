@@ -1,6 +1,6 @@
 """The heroes of the selection screen (view 140): the whole painted face laid on down to the chin (which is drawn out, the heads end below the mouth). finalg.py lets the heads fade out at row 8.6 to 10.4, which here is the mouth.
 From the frames as finalg.py left them (build/folk/h140) and the heads build/hero/g/h_pose_*.png -> art/hero"""
-import hashlib,json,os,sys; R='D:/development/qfg5-demake/'
+import hashlib,json,os,sys; R='E:/development/qfg5-demake/'
 import numpy as np, scipy.ndimage as nd
 from PIL import Image,ImageDraw
 P=json.load(open(R+'build/hero/plan140.json')); C=384; BG=np.array((112,122,134.)); SX,SY=3.6,4.32; G=nd.gaussian_filter; size={tuple(k):(w/SX,h/SY) for _,fr,_,_ in P['bodies'] for k,x,y,w,h in fr}

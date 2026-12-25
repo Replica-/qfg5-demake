@@ -1,4 +1,4 @@
-import sys; R='D:/development/qfg5-demake/'; sys.path[:0]=[R+'tools',R+'build/folk']
+import sys; R='E:/development/qfg5-demake/'; sys.path[:0]=[R+'tools',R+'build/folk']
 import numpy as np, model3d as M, castcut as C
 from PIL import Image,ImageDraw
 _,model,anim,_,_=C.USE['marrak']; md=M.Model(model); w=M.points(md,M.Moves(anim),0); p=np.concatenate(w); print('heights',p[:,2].min(),p[:,2].max(),anim)

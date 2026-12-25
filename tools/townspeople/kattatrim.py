@@ -1,5 +1,5 @@
 """After kattamatch.py: Marrak's necklace, every feather drawn by itself, and Sarra's kohl. guide -> d_<name>6.png; paint -> v_<name>6_*.png; join name:take -> c_<name>_y.png (take - = as drawn)"""
-import sys; A=sys.argv[1:]; R='D:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']; sys.argv=sys.argv[:1]
+import sys; A=sys.argv[1:]; R='E:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']; sys.argv=sys.argv[:1]
 import numpy as np, scipy.ndimage as nd
 from PIL import Image,ImageDraw,ImageFilter
 BOX={'marrak':(286,196,532,518),'sarra':(262,70,436,298)}; Q=6

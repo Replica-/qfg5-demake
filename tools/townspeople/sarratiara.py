@@ -1,5 +1,5 @@
 """Sarra's gold tiara with the pink stone, black nose and dark ears as in QFG5. From c_sarra_R.png (after sarralegs.py). guide -> d_sarra11.png; paint -> v_sarra11_*.png; join <take> -> c_sarra_y.png (- = as drawn)"""
-import sys; A=sys.argv[1:]; R='D:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']; sys.argv=sys.argv[:1]
+import sys; A=sys.argv[1:]; R='E:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']; sys.argv=sys.argv[:1]
 import numpy as np, scipy.ndimage as nd
 from PIL import Image,ImageDraw
 G=nd.gaussian_filter; S=6; BOX=(250,30,424,258); H,Wd=(BOX[3]-BOX[1])*S,(BOX[2]-BOX[0])*S; Y,X=np.mgrid[0:H,0:Wd].astype(float); X=X/S+BOX[0]; Y=Y/S+BOX[1]

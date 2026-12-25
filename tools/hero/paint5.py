@@ -1,5 +1,5 @@
 """More variations: light to medium repaints whose heads are then painted again, larger, after the hero's portrait."""
-import sys,os,traceback; R='D:/development/qfg5-demake/build/hero/'; sys.path[:0]=['D:/development/qfg5-demake/build/hero']
+import sys,os,traceback; R='E:/development/qfg5-demake/build/hero/'; sys.path[:0]=['E:/development/qfg5-demake/build/hero']
 F='C:/development/fooocus/Fooocus_win64_2-5-0/Fooocus'; ONLY=sys.argv[1:]; sys.argv=sys.argv[:1]; sys.path.insert(0,F); os.chdir(F)
 import json, numpy as np
 from PIL import Image,ImageFilter,ImageDraw

@@ -1,5 +1,5 @@
 """Arestes and the townsman on the hero's own painted standing frames (the user's idea). guide -> d_<n>.png; paint with Fooocus's Python -> v_<n>_<take>.png"""
-import sys; A=sys.argv[1:]; R='D:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools',R+'build/folk']; sys.argv=sys.argv[:1]
+import sys; A=sys.argv[1:]; R='E:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools',R+'build/folk']; sys.argv=sys.argv[:1]
 import numpy as np
 from PIL import Image
 G=(108,132,96)

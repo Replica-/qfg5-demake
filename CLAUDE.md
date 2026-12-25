@@ -100,6 +100,19 @@ the project folder as the working directory. `5-<tilt>-0-<n>.png` is the swimmin
 - **Look at every frame beside its original.** Typical faults: a shield or sword turned into an arm, a dog's head on the hero lying
   down (rule out "dog, animal", say "lying face down on the ground"), pouches and lettering. Other seeds are in `g/best.json`.
 
+- **Diagonal head** (cell `0:4:0`, 70 frames): the first one was another man (long face, dark eyes). `diag.py` guide, paint: the old head softened, blue eyes drawn in, painted at take a
+  with the **front head as IP-adapter picture** (224x224, or it fails); in use `tools/hero/painted/diagonal.png`. `newface.py a` lays it exactly where the plan had the old one.
+- After it, in this order: `torchhand.py` (hand and torch of 4-47-4 and 4-48-4), `newface.py a`, `neckfix.py a` (necks, collars, sleeves, hands of 3-43-0-7, 3-31, 3-7-1, 4-53, 3-1-2-0, 3-1-4-0,
+  3-2-4-0, 4-49-4-0). They start from untouched copies in `build/hero/before`. **`finalg.py` overwrites all this**: run them again after it.
+- `pages.py` and `necks.py` show all frames, or all heads and necks, beside the originals. Never name a tool like a library (`torch.py` broke the painter).
+- Only go back over frames that the game uses (the user).
+
+# Message boxes
+
+`src/boxes.cpp` gives the game other pictures as it loads them, from `boxes.png` (`tools/boxes.py` guide, paint, `make a`): prompt 120042, main menu 120015, buttons 120000 and 120001 (three states:
+rest, lit, pressed or not available). Marble, gold and crimson like `art/sheet.png`, painted at denoise 0.45, seed 6. The first number of a picture is its drawing mode; ours are 0, a byte for each
+pixel. The game blends the two panels with the scene by itself, whatever the mode.
+
 # The other people who return from the older games
 
 Rakeesh, Erasmus, Toro, Bruno, Ugarte, Nawar, Salim and Katrina (88 frames in all; QFG5's own people have a section below). `tools/people.py`
@@ -233,6 +246,9 @@ which painting; the height comes from the model against the hero's. The guards a
   `join r`) is a grown barmaid of about fifty in an open, scooped blouse as in QFG5. The earlier one had a buttoned collar and
   a girl's face: say her age in the prompt. She holds the tray upright on her left hand as in animation 5203 (in 5204 QFG5 lets it hang upside down), so she
   is never mirrored.
+- **Julanar** (`julanar2.py` guide, paint, join j; denoise .40, seed 6): green bodice with a round neckline and bare waist, yellow trim and belt, red choker, as on QFG5's figure (the user: "yours is
+  different"). The folds of white sleeves take the ground's green: `source()` in `castcut.py` paints them grey before the cut.
+- **Sizes**: `fit <model> <size %> <up>` in `src/sprites.txt`, measured on the pixels of QFG5's own figure in the room (`noteFit()`, only while tracing). After a new painting compare again with the 2D/3D key.
 - Gort must not become the Hulk: flat black hair, dull skin, sad face (`join.py` puts them back).
 - A pasted head needs the body's skin colour and a neck that fades out (`tone`, `fade`), or it looks stuck on.
 - Skin or cloth near the ground's green (the queen, a dark green sleeve, shaded white silk) is lost in the cut: change its colour first.

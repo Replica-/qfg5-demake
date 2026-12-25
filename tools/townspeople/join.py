@@ -1,5 +1,5 @@
 """The strongly painted body (model.py) under the calm head of the earlier painting -> c_<name>_n.png. join.py name:take .."""
-import sys; W='D:/development/qfg5-demake/build/folk/'
+import sys; W='E:/development/qfg5-demake/build/folk/'
 import numpy as np
 from PIL import Image
 import scipy.ndimage as nd

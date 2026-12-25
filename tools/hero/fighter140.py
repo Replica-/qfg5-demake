@@ -1,6 +1,6 @@
 """The fighter of the selection screen (3-140-1-0 to 5), run after faces140.py: one straight sword in all frames instead of jagged ones, 1-0 made from 1-1 (its hand lay below the
 belt, with a second one beside it). From build/folk/f140 (as faces140.py leaves them) -> art/hero"""
-R='D:/development/qfg5-demake/'
+R='E:/development/qfg5-demake/'
 import numpy as np, scipy.ndimage as nd
 from PIL import Image,ImageDraw
 G=nd.gaussian_filter

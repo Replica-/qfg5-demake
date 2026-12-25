@@ -1,5 +1,5 @@
 """Bodies with light and shadow like the hero's: relief from the colour regions, then painted large and strongly. guide|paint [names] -> d_<name>.png, v_<name>_<take>.png"""
-import sys; A=sys.argv[1:] if __name__=="__main__" else ["none"]; R='D:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools',R+'build/folk']
+import sys; A=sys.argv[1:] if __name__=="__main__" else ["none"]; R='E:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools',R+'build/folk']
 import numpy as np
 from PIL import Image
 G=np.array([108,132,96.])

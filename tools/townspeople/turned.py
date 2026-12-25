@@ -1,6 +1,6 @@
 """Drawn anew because the game shows them from another side: guard in profile (43, 44), the banker from the front, the head of FACS turned to our left.
 -> c_<n>_0.png, then model.py guide and paint"""
-W='D:/development/qfg5-demake/build/folk/'
+W='E:/development/qfg5-demake/build/folk/'
 exec(open(W+'mend2.py',encoding='utf-8').read().split("p=Pic('gort'")[0])
 def blank(n): p=Pic.__new__(Pic); p.im=Image.new('RGB',(832,1088),(108,132,96)); p.f=lambda P:[(x*Z,y*Z) for x,y in P]; p.k=Z; p.n=n; return p
 K=(196,128,84); KD=(140,84,54); T=(28,108,99); C=(222,208,176); B=(26,22,22)

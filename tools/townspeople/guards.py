@@ -1,6 +1,6 @@
 """The fez guards at QFG5's angles, with a small bald head: guardturn (turned 26 degrees to our right; 42 is its mirror image) and guardside (profile; 43, 44).
 -> c_guardturn_0.png, c_guardside_0.png, then model.py guide and paint"""
-W='D:/development/qfg5-demake/build/folk/'
+W='E:/development/qfg5-demake/build/folk/'
 exec(open(W+'turned.py',encoding='utf-8').read().split("# --- guard, facing right")[0])
 K=(178,112,72); KD=(118,68,42); ST=(160,166,172)
 def at(cx,cy,k,ox,oy): return lambda P:[(cx+(x-ox)*k,cy+(y-oy)*k) for x,y in P]

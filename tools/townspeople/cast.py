@@ -1,5 +1,5 @@
 """Old sprites dressed as QFG5's townspeople: guides for the painter. cast.py guide [name ..] -> build/folk/g_<name>.png and look.png"""
-import sys; R='D:/development/qfg5-demake/'; sys.path[:0]=[R+'tools',R+'build/folk']; W=R+'build/folk/'
+import sys; R='E:/development/qfg5-demake/'; sys.path[:0]=[R+'tools',R+'build/folk']; W=R+'build/folk/'
 import numpy as np
 from PIL import Image,ImageDraw,ImageFilter
 G=(108,132,96); SIZE=(832,1088); TEAL,WHITE,SKIN=(30,112,104),(214,200,176),(196,134,92)

@@ -1,5 +1,5 @@
 """(fooocus python) castpaint.py [name ..] : build/folk/g_<name>.png -> c_<name>_<way>.png. Sheet: python castpaint.py sheet"""
-import sys; R='D:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path.insert(0,R+'tools')
+import sys; R='E:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path.insert(0,R+'tools')
 import numpy as np
 from PIL import Image,ImageDraw
 LOOK={

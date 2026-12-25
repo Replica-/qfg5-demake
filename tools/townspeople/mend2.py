@@ -1,5 +1,5 @@
 """Gort's flat hair and eyes, the guard's shoulders and his hands on the hilt. After mend.py; writes c_gort_m, c_guard_m"""
-W='D:/development/qfg5-demake/build/folk/'
+W='E:/development/qfg5-demake/build/folk/'
 import numpy as np
 from PIL import Image,ImageDraw,ImageFilter
 Z=4

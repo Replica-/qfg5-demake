@@ -1,5 +1,5 @@
 """Sarra's trousers as in QFG5 (two plain close legs, the purple piece running down between them, no beads) and softer kohl. From c_sarra_Q.png (after sarraclothes.py). guide -> d_sarra10.png; paint -> v_sarra10_*.png; join <take> -> c_sarra_y.png (- = as drawn)"""
-import sys; A=sys.argv[1:]; R='D:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']; sys.argv=sys.argv[:1]
+import sys; A=sys.argv[1:]; R='E:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']; sys.argv=sys.argv[:1]
 import numpy as np, scipy.ndimage as nd
 from PIL import Image,ImageDraw
 G=nd.gaussian_filter; y,x=np.mgrid[0:1088,0:832].astype(float); BOX=(186,392,638,792)

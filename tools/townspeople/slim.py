@@ -3,7 +3,7 @@ slim.py paint (Fooocus): the body once more, the head stays -> c_guard*_t.png, _
 import sys; A=sys.argv[1:]; sys.argv=sys.argv[:1]
 import numpy as np, scipy.ndimage as nd
 from PIL import Image,ImageDraw
-W='D:/development/qfg5-demake/build/folk/'; G=np.array([108,132,96.]); y,x=np.mgrid[0:1088,0:832].astype(float)
+W='E:/development/qfg5-demake/build/folk/'; G=np.array([108,132,96.]); y,x=np.mgrid[0:1088,0:832].astype(float)
 def load(n): return np.asarray(Image.open(W+f'c_{n}_n.png').convert('RGB')).astype(float)
 def pull(a,sx): return np.stack([nd.map_coordinates(a[...,c],[y,sx],order=1,mode='nearest') for c in range(a.shape[2])],-1)
 def save(a,n): Image.fromarray(a.clip(0,255).astype('uint8')).save(W+f'c_{n}_s.png')
@@ -33,7 +33,7 @@ elif A[0]=='raise':   # the head of _s on the chosen body, sash and trousers up 
         if n=='guardside': q=nd.gaussian_filter(((x>556)&(y>524)).astype(float),.8)[...,None]; a=a*(1-q)+np.where((np.abs(s-G).max(2)>24)[...,None],s,G)*q   # the earlier blade, clearer against the ground
         oy=nd.gaussian_filter1d(np.interp(np.arange(1088),[0,518,556,668,985,1088],[0,518,612,726,985,1088]),4)[:,None]+0*x; Image.fromarray(np.stack([nd.map_coordinates(a[...,c],[oy,x],order=1) for c in range(3)],-1).clip(0,255).astype('uint8')).save(W+f'c_{n}_w.png')
 else:
-    sys.path[:0]=['D:/development/qfg5-demake/tools']; import people as P; run=P.painter()
+    sys.path[:0]=['E:/development/qfg5-demake/tools']; import people as P; run=P.painter()
     for n,pose,seam in (('guardturn','turned slightly to the right, thick bare muscular arms, both hands on the hilt of a big curved scimitar standing point down before him',250),('guardside','in full profile facing right, bare muscular arm stretched forward holding the hilt of a big curved scimitar standing point down before him',300)):
         im=Image.open(W+f'c_{n}_s.png'); run(np.asarray(im),'gouache painting, 1990s Sierra adventure game VGA character art, realistic full body figure, strong stocky palace guard with a broad chest and a firm flat stomach, '+pose+', shaved head under a short teal fez, black moustache, open sleeveless teal waistcoat over bare skin, teal silk sash with folds round the waist, wide baggy cream silk pantaloons with many deep folds, teal leather slippers, realistic anatomy, warm side light from the left, strong shadows, plain olive green background, crisp edges, visible brush strokes, painterly','fat, obese, big belly, paunch, shirt, cartoon, comic, caricature, anime, vector art, flat shading, line art, outlines, 3d render, plastic, blurry, text, watermark, signature, scenery, extra limbs, extra fingers, fur, frame, border',{'t':(6,.42),'u':(1,.5)},.4,24,.45,W+f'v_{n}_%s.png')
         a=np.asarray(im).astype(float); m=np.clip((seam-y)/24+.5,0,1)[...,None]

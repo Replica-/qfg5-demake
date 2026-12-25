@@ -1,5 +1,5 @@
 """After model.py paint: Sarra's pan pipes and striped headdress (v_sarrat_q), Marrak's necklace of claws (v_marrakt_r). guide -> d_*2.png; paint -> c_marrakt_n.png, c_sarrat_n.png"""
-import sys; A=sys.argv[1:]; R='D:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']; sys.argv=sys.argv[:1]
+import sys; A=sys.argv[1:]; R='E:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools']; sys.argv=sys.argv[:1]
 import numpy as np, scipy.ndimage as nd
 from PIL import Image,ImageDraw,ImageFilter
 BOX={'sarrat':(184,16,556,502),'marrakt':(236,196,560,620)}

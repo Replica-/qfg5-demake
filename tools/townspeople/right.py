@@ -1,5 +1,5 @@
 """After QFG5's own figures: Ann anew, the guard's belly and scimitar, Julanar's sleeves, the dog on Kokeeno's shield. Run after feet.py"""
-W='D:/development/qfg5-demake/build/folk/'; import sys; sys.path[:0]=['D:/development/qfg5-demake/tools']
+W='E:/development/qfg5-demake/build/folk/'; import sys; sys.path[:0]=['E:/development/qfg5-demake/tools']
 exec(open(W+'feet.py',encoding='utf-8').read().split("p=Pic('kokeeno')")[0]); import spk,gra
 def again(n): p=Pic(n); p.a=np.asarray(Image.open(W+f'f_{n}.png').convert('RGB')).astype(float); p.o=p.a.copy(); return p
 p=again('guard'); SK=(196,130,86); T=(34,118,108)

@@ -1,5 +1,5 @@
 """Clothes after QFG5's own figures, on the chosen paintings: guard's waistcoat, Sibyl's sleeves, townsman's shirt, banker's robe. Writes c_<name>_m.png"""
-W='D:/development/qfg5-demake/build/folk/'
+W='E:/development/qfg5-demake/build/folk/'
 import numpy as np
 from PIL import Image,ImageDraw,ImageFilter
 import scipy.ndimage as nd

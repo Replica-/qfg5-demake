@@ -1,5 +1,5 @@
 """After ann.py paint: pointed ears from the earlier painting, darker eyes, and no ground-coloured greys inside the skirt. v_annw_q -> c_ann_w.png"""
-W='D:/development/qfg5-demake/build/folk/'
+W='E:/development/qfg5-demake/build/folk/'
 import numpy as np, scipy.ndimage as nd
 from PIL import Image,ImageDraw,ImageFilter
 q=Image.open(W+'v_annw_q.png').convert('RGB'); n=Image.open(W+'c_ann_n.png').convert('RGB')

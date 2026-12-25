@@ -26,6 +26,23 @@
 #             room=420  only in this room, going before the same line without it
 #             size=80   draw at 80% (the combat sheets are drawn larger than the others)
 
+#
+# "fit <model> <size in %> <up>" makes somebody larger or smaller in all his pictures and raises him by so many sprite pixels
+# (down with a minus), to match the 3D figure in the game. Measured there; press the 2D/3D key to compare.
+fit 37 111  0    # Marrak
+fit 38 105  2    # Sarra
+fit 46  97  0    # Ferrari
+fit 50  98 -5    # the head of FACS
+fit 51 122  4    # Arestes, on a step behind his counter
+fit 52 102 -1    # Ann
+fit 53  95  0    # Salim
+fit 54 140  0    # Julanar
+fit 57 114  1    # the banker
+fit 58  79  0    # Toro
+fit 63  89 13    # Fenris, who floats
+fit 64 100  1    # the Sibyl
+fit 30 104  0    # a guard of the city
+
 # --- the hero: moving about ---
 10 *         3:5 0,1,2,3,4,5,6,7
 10 1023      3:0 0,1,2,3,4,5,6,7   walk

@@ -2,7 +2,7 @@
 weapons.py            writes build/hero/g/arms_in.png
 weapons.py paint      (Fooocus's Python) paints it: build/hero/g/arms<seed>.png
 weapons.py cut SEED   cuts the weapons out: build/hero/g/arm_<name>.png with alpha"""
-import sys,os; R='D:/development/qfg5-demake/build/hero/'; W,H=1344,768; BG=(108,132,96)
+import sys,os; R='E:/development/qfg5-demake/build/hero/'; W,H=1344,768; BG=(108,132,96)
 ROWS={'spear':96,'trident':250,'axe':430,'dagger':640}      # the middle of each row
 def layout():
     from PIL import Image,ImageDraw,ImageFilter; K=3

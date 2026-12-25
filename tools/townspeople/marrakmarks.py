@@ -1,5 +1,5 @@
 """Marrak's markings, tail and darker trousers as in QFG5, from c_marrak_y0.png (after kattatrim.py). guide -> d_marrak9_<v>.png (B gentle, short tail; C stronger, longer tail); paint -> v_marrak9_<v>.png; join <v> [-] -> c_marrak_<v>9.png; page -> marrak_marks.png; use <v> -> c_marrak_y.png"""
-import os,shutil,sys; A=sys.argv[1:]; R='D:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools',W]; sys.argv=sys.argv[:1]
+import os,shutil,sys; A=sys.argv[1:]; R='E:/development/qfg5-demake/'; W=R+'build/folk/'; sys.path[:0]=[R+'tools',W]; sys.argv=sys.argv[:1]
 import numpy as np, scipy.ndimage as nd
 from PIL import Image,ImageDraw
 if not os.path.exists(W+'c_marrak_y0.png'): shutil.copy(W+'c_marrak_y.png',W+'c_marrak_y0.png')

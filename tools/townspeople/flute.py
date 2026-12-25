@@ -1,4 +1,4 @@
-import sys; R='D:/development/qfg5-demake/'; sys.path[:0]=[R+'tools']
+import sys; R='E:/development/qfg5-demake/'; sys.path[:0]=[R+'tools']
 import numpy as np, model3d as M
 from PIL import Image
 md=M.Model(38); w=M.points(md,M.Moves(3801),0); box=(-14,38,16,62)
