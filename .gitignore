@@ -10,10 +10,10 @@ __pycache__/
 /screenshots/
 /save-backup/
 
-# no art in this repository
+# no art in this repository, but for the screenshots of the README
 /art/
-/docs/
 *.png
 *.jpg
 *.gif
 *.bmp
+!/docs/screenshots/*.jpg

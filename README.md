@@ -9,6 +9,18 @@ read straight from the `RESOURCE.MAP` and `RESOURCE.000` of QFG3 and QFG4.
 The art is not included: no pictures from the games, and none of the repainted ones described below (`art`, `dist\hero`, `dist\backgrounds` and so on).
 You need your own copies of the games.
 
+## Screenshots
+
+![The title screen, with its lettering in flames](docs/screenshots/title.jpg)
+
+| | |
+| --- | --- |
+| ![Choosing a hero](docs/screenshots/choose.jpg)<br>Choosing a hero | ![The market of Silmaria](docs/screenshots/market.jpg)<br>The market of Silmaria |
+| ![The harbour](docs/screenshots/harbour.jpg)<br>The harbour | ![The tavern](docs/screenshots/tavern.jpg)<br>The tavern |
+| ![A room full of books](docs/screenshots/library.jpg)<br>A room full of books | ![A wizard in battle](docs/screenshots/battle.jpg)<br>A wizard against the bats of Hades |
+
+![The map of Marete](docs/screenshots/map.jpg)
+
 ## Play
 
 Run `dist\qfg5-2d.exe`. **F11** switches between the QFG4 sprites and the original 3D, **F12** between
