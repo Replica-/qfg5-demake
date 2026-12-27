@@ -45,12 +45,12 @@ fit 30 104  0    # a guard of the city
 
 # --- the hero: moving about ---
 10 *         3:5 0,1,2,3,4,5,6,7
-10 1023      3:0 0,1,2,3,4,5,6,7   walk
-10 1044      3:0 0,1,2,3,4,5,6,7   walk
-10 1022      3:1 0,1,2,3,4,5,6,7   walk  step=11
-10 1083      3:1 0,1,2,3,4,5,6,7   walk  step=11
+10 1023      3:0 0,1,2,3,4,5,6,7   walk  step=4.4
+10 1044      3:0 0,1,2,3,4,5,6,7   walk  step=4.4
+10 1022      3:1 0,1,2,3,4,5,6,7   walk  step=13.4
+10 1083      3:1 0,1,2,3,4,5,6,7   walk  step=13.4
 10 1048-1049 3:2 0,1,2,3,4,5,6,7   walk
-10 1045      47  0,1,2,3,4,5,6,7
+10 1045      47  0,1,2,3,4,5,6,7         step=4.4
 10 1054-1055 48  0,1,2,3,4,5,6,7
 10 1105-1106 48  0,1,2,3,4,5,6,7
 10 1097      49  0,1,2,3,4,5,6,7
@@ -194,3 +194,30 @@ fit 30 104  0    # a guard of the city
 # a guard of the city, and a townsman
 30 *         f:30  0m,0
 72 *         f:72  0m,0
+# People who come later in the story, painted by FLUX.2 klein from QFG5's own figure (tools/townspeople/rest2.py): Erana, the katta
+# shopkeeper, Wolfie, Pholus the smith, Logos, the barmaid with her cloth, Shakra, Andre with his net, the two doctors, the guardian, Cerberus
+35 *        f:35  0,0m
+36 *        f:36  0,0m
+39 *        f:39  0,0m
+40 *        f:40  0,0m
+41 *        f:41  0,0m
+48 *        f:48  0,0m
+56 *        f:56  0,0m
+59 *        f:59  0,0m
+60 *        f:60  0,0m
+61 *        f:61  0,0m
+65 *        f:65  0,0m
+67 *        f:67  0,0m
+# townsmen and townswomen: they walk too (tools/townspeople/walk1.py to walk3.py), right, left, front and back
+70 *        f:70  0,0m
+70 7003     f:70  1,1m,2,3   walk  step=4.3
+71 *        f:71  0,0m
+71 7103     f:71  1,1m,2,3   walk  step=4.3
+73 *        f:73  0,0m
+73 7303     f:73  1,1m,2,3   walk  step=4.3
+103 *       f:103 0,0m
+103 10304   f:103 1,1m,2,3   walk  step=4.0
+104 *       f:104 0,0m
+104 10404   f:104 1,1m,2,3   walk  step=4.0
+105 *       f:105 0,0m
+105 10504   f:105 1,1m,2,3   walk  step=4.0

@@ -127,7 +127,7 @@ static bool parseRule(char* line, int lineNo) {
         else if (sscanf_s(o, "cels=%d-%d", &x, &y) == 2) r.celFrom = x, r.celTo = y;
         else if (sscanf_s(o, "size=%d", &x) == 1) r.size = x / 100.0;
         else if (sscanf_s(o, "every=%d", &x) == 1 && x > 0) r.every = x;
-        else if (sscanf_s(o, "step=%d", &x) == 1 && x > 0) r.step = x;
+        else if (!strncmp(o, "step=", 5) && atof(o + 5) > 0) r.step = atof(o + 5);
         else logf("sprites.txt line %d: unknown option %s", lineNo, o);
     }
     if (a1 - a0 > 1000) return false;
@@ -219,7 +219,82 @@ struct Placed {
     RECT rect;
 };
 
+int g_foeAs;
+
+// A monster with paintings from every side; the invader has others when he holds a bow.
+static const qfg4::FieldArt* fieldArt(void* m) {
+    enum { INVADER = 74, BOW = 17 };
+    const int who = at<int>(m, MDL_NUMBER);
+    if (who < 60 || g_rules.count(who)) return 0;
+    if (g_foeAs) return qfg4::fieldArt(g_foeAs);
+    void* skel = at<void*>(m, MDL_SKELETON);
+    return qfg4::fieldArt(who == INVADER && skel && showsPart(skel, BOW) ? who + 1000 : who);
+}
+
+static bool ours(void* m) { return g_rules.count(at<int>(m, MDL_NUMBER)) || fieldArt(m); }
+
+static bool placeFoe(void* m, State& s, Placed& p, const qfg4::FieldArt& art) {
+    enum { MDL_SCALE = 0x170 };
+    if (!qfg4::hdSprites) return false;
+    void *skel = at<void*>(m, MDL_SKELETON), *mv = at<void*>(m, MDL_VIEW);
+    void* anim = skel ? at<void*>(skel, SKEL_ANIM) : 0;
+    if (!mv || !anim) return false;
+    const DWORD now = GetTickCount();
+    const int frame = at<int>(skel, SKEL_FRAME);
+    if (frame != s.clock) s.clock = frame, s.ticked = now;
+    const bool moving = now - s.moved < 150, ticking = now - s.ticked < 250;
+    auto move = art.moves.find(at<int>(anim, ANIM_NUMBER) % 100);
+    const bool own = move != art.moves.end() && !g_foeAs;
+    if (!own) move = art.moves.find(moving ? art.walk : art.ready);  // turning, dodging and such
+    if (move == art.moves.end()) return false;
+
+    double* cam = (double*)(at<u8*>(mv, 0x14) + 0x78);
+    double *pos = &at<double>(m, MDL_POS), *mat = &at<double>(mv, 0x68);
+    double d[3] = {pos[0] - cam[0], pos[1] - cam[1], pos[2] - cam[2]}, c[3];
+    for (int i = 0; i < 3; i++) c[i] = mat[i] * d[0] + mat[i + 3] * d[1] + mat[i + 6] * d[2];
+    if (c[2] < 5) return false;
+    int w, h;
+    viewSize(w, h);
+    const double k = at<double>(mv, 0xB0) * (w / 2) / c[2], ax = w / 2 + c[0] * k, ay = h / 2 + c[1] * k;
+    if (fabs(ax) > 5000 || fabs(ay) > 5000) return false;
+
+    double rel = (at<double>(m, MDL_YAW) - atan2(d[1], d[0])) / 0.78539816339744831, off = rel - s.sector;
+    off -= 8 * floor(off / 8 + 0.5);
+    if (!s.haveSector || fabs(off) > 0.6) s.sector = (int)floor(rel + 0.5) & 7, s.haveSector = true;
+    static const u8 side[8] = {4, 3, 2, 1, 0, 1, 2, 3};
+    const int loop = move->second.loop + side[s.sector];
+    if (loop >= (int)art.view.loops.size() || art.view.loops[loop].cels.empty()) return false;
+    const auto& cels = art.view.loops[loop].cels;
+    const int n = (int)cels.size();
+    int cel = own ? frame * n / max(1, move->second.frames) : 0;
+    if (moving && (!own || !ticking)) cel = (int)fmod(s.gone * 1.2, n);  // the clock stands still: never slide along
+    else if (!own) cel = now / 200 % n;
+    cel = max(0, min(n - 1, cel));
+
+    const double f = k * at<double>(m, MDL_SCALE) / art.unit;  // of the screen's pixels to one of the picture's
+    const int i = loop * 64 + cel;
+    p.view = &art.view, p.cel = &cels[cel];
+    p.flip = s.sector > 4, p.flat = false, p.hx = 0, p.hy = 1, p.side = 1;
+    p.sx = 8 * f, p.sy = 9.6 * f;
+    const double wide = (p.cel->w + 2 * qfg4::MARGIN) * 8, gx = p.flip ? wide - art.at[i * 2] : art.at[i * 2];
+    p.left = ax - gx * f + qfg4::MARGIN * p.sx;
+    p.top = ay - art.at[i * 2 + 1] * f + qfg4::MARGIN * p.sy;
+    p.rect = {(int)floor(p.left - qfg4::MARGIN * p.sx), (int)floor(p.top - qfg4::MARGIN * p.sy), (int)ceil(p.left + (p.cel->w + qfg4::MARGIN) * p.sx),
+              (int)ceil(p.top + (p.cel->h + qfg4::MARGIN) * p.sy)};
+    clampRect(p.rect, w, h);
+    if (cfg.trace) {
+        static std::map<std::vector<int>, int> seen;
+        std::vector<int> key = {g_room, at<int>(anim, ANIM_NUMBER), s.sector, moving, ticking};
+        if (++seen[key] == 3)
+            logf("foe room %d anim %d%s sector %d moving %d ticking %d frame %d cel %d time %.2f scale %.3f up %.2f %.2f %.2f light %.2f of %d ours %ld %ld %ld %ld", g_room, key[1], own ? "" : " (none)", s.sector,
+                 moving, ticking, frame, cel, at<void*>(skel, SKEL_BONE) ? at<double>(at<void*>(skel, SKEL_BONE), BONE_TIME) : -1, at<double>(m, MDL_SCALE), mat[6], mat[7], mat[8], s.light, art.bright,
+                 p.rect.left, p.rect.top, p.rect.right, p.rect.bottom);
+    }
+    return p.rect.left < p.rect.right && p.rect.top < p.rect.bottom;
+}
+
 static bool place(void* m, State& s, Placed& p) {
+    if (const qfg4::FieldArt* art = fieldArt(m)) return placeFoe(m, s, p, *art);
     int who = at<int>(m, MDL_NUMBER);
     auto rules = g_rules.find(who == HERO ? g_heroAs : who);
     void* skel = at<void*>(m, MDL_SKELETON);
@@ -382,7 +457,7 @@ static void noteFit(void* m, State& s, const Placed& p) {
     static std::map<std::vector<int>, int> seen;
     void *skel = at<void*>(m, MDL_SKELETON), *anim = at<void*>(skel, SKEL_ANIM);
     if (!at<int>(m, MDL_VISIBLE) || !anim) return;
-    std::vector<int> key = {g_room, at<int>(m, MDL_NUMBER), at<int>(anim, ANIM_NUMBER), s.sector, qfg4::hdSprites, at<int>(skel, SKEL_FRAME) / 4};
+    std::vector<int> key = {g_room, at<int>(m, MDL_NUMBER), at<int>(anim, ANIM_NUMBER), s.sector, qfg4::hdSprites + 2 * qfg4::heroLook, at<int>(skel, SKEL_FRAME) / 4};
     if (++seen[key] != 3) return;
     RECT a = g_solid, b, c = {99999, 99999, -99999, -99999};
     bool any = false;
@@ -407,7 +482,7 @@ static void noteFit(void* m, State& s, const Placed& p) {
 static void __fastcall hookTransform(void* m, void*) {
     origTransform(m, 0);
     if (cfg.trace) noteSeen(m);
-    if (!g_ready || !at<void*>(m, MDL_VIEW) || !g_rules.count(at<int>(m, MDL_NUMBER))) return;
+    if (!g_ready || !at<void*>(m, MDL_VIEW) || !ours(m)) return;
     State& s = stateFor(m);
     double* pos = &at<double>(m, MDL_POS);
     double way = hypot(pos[0] - s.pos[0], pos[1] - s.pos[1]);
@@ -429,7 +504,7 @@ static void __fastcall hookDraw(void* m, void*) {
     RECT r;
     bool any = false;
     Placed p;
-    if (!g_ready || !g_enabled || g_depth || !at<void*>(m, MDL_VIEW) || !g_rules.count(at<int>(m, MDL_NUMBER))) {
+    if (!g_ready || !g_enabled || g_depth || !at<void*>(m, MDL_VIEW) || !ours(m)) {
         origDraw(m, 0);
         return;
     }
@@ -591,8 +666,21 @@ void* detour(DWORD addr, void* hook, int n) {
     return writeCode(addr, p, n) ? t : 0;
 }
 
+// Which painting of the hero is seen; kept for the next time.
+void nextLook(int look) {
+    static const char* const names[] = {"painted", "original sprite"};
+    qfg4::heroLook = max(0, min(qfg4::LOOKS - 1, look));
+    char n[4];
+    sprintf_s(n, "%d", qfg4::heroLook);
+    WritePrivateProfileStringA("sprites", "HeroSprite", n, besideDll("qfg5_2d.ini"));
+    char say[64];
+    sprintf_s(say, "Hero: %s", names[qfg4::heroLook]);
+    topbarNote(say);
+    logf("%s", say);
+}
+
 static DWORD WINAPI hotkeyThread(void*) {
-    bool was = false, wasHd = false;
+    bool was = false, wasHd = false, wasF9 = false, wasF8 = false;
     for (;;) {
         Sleep(30);
         bool down = (GetAsyncKeyState(VK_F11) & 0x8000) != 0;
@@ -605,6 +693,20 @@ static DWORD WINAPI hotkeyThread(void*) {
             }
         }
         was = down;
+        down = (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
+        if (down && !wasF9) {
+            DWORD pid = 0;
+            GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+            if (pid == GetCurrentProcessId()) g_screens = !g_screens;
+        }
+        wasF9 = down;
+        down = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
+        if (down && !wasF8) {
+            DWORD pid = 0;
+            GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+            if (pid == GetCurrentProcessId()) nextLook((qfg4::heroLook + 1) % qfg4::LOOKS);
+        }
+        wasF8 = down;
         down = (GetAsyncKeyState(VK_F12) & 0x8000) != 0;
         if (down && !wasHd) {
             DWORD pid = 0;
@@ -633,6 +735,7 @@ static void installSprites(const char* ini) {
     GetPrivateProfileStringA("sprites", "QFG4Folder", "D:\\Games\\Quest for Glory 4", folder, MAX_PATH, ini);
     g_enabled = GetPrivateProfileIntA("sprites", "Enabled", 1, ini) != 0;
     qfg4::hdSprites = GetPrivateProfileIntA("sprites", "HdSprites", 1, ini) != 0;
+    qfg4::heroLook = max(0, min(qfg4::LOOKS - 1, (int)GetPrivateProfileIntA("sprites", "HeroSprite", 0, ini)));
     g_have[4] = qfg4::open(folder);
     if (g_have[4] && GetPrivateProfileIntA("sprites", "Characters", 1, ini)) {
         static const char* const where[4] = {0, "D:\\Games\\Quest for Glory (VGA)", "D:\\Games\\Quest for glory 2",
@@ -687,10 +790,14 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void*) {
     installWeapons(ini);
     installTopbar(g_dir, ini);
     installChooser(g_dir, ini);
+    installTitle(g_dir, ini);
+    installTalk(ini);
     installRun(ini);
     installPortraits(g_dir, ini);
     installBoxes(g_dir, ini);
     installBackgrounds(g_dir, ini);
+    installOverland(g_dir, ini);
+    installScreens(ini);
     CloseHandle(CreateThread(0, 0, hotkeyThread, 0, 0, 0));
     return TRUE;
 }

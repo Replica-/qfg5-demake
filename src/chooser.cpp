@@ -92,6 +92,12 @@ static const qfg4::Loop& poses(int hero) {
     return g_heroes.loops[loops[hero]];
 }
 
+// How many frames of a hero's movement are shown. The wizard's last one is left out (the user's wish): his spell
+// ends with the ball of light fading between his hands.
+static int cels(int hero) {
+    return (int)poses(hero).cels.size() - (hero == 1 ? 1 : 0);
+}
+
 // A hero whose feet are at `feet`: many of the pictures have empty rows below them, more in some than in others.
 struct Figure {
     const qfg4::Loop& l;
@@ -99,7 +105,7 @@ struct Figure {
     double sx, sy;
     int w, h, left, top;  // h: down to the soles
     Figure(int hero, int n, int x, int feet, double sx, double sy)
-        : l(poses(hero)), c(l.cels[min(n, (int)l.cels.size() - 1)]), sx(sx), sy(sy) {
+        : l(poses(hero)), c(l.cels[min(n, cels(hero) - 1)]), sx(sx), sy(sy) {
         int rows = c.h;
         while (rows > 1 && !row(rows - 1)) rows--;
         w = (int)(c.w * sx), h = (int)(rows * sy), left = x + (int)((c.dx - c.w / 2) * sx), top = feet - h;
@@ -118,6 +124,32 @@ struct Figure {
     }
 };
 
+// The wizard's spell once his hands have come to rest: the ball of light between them swells and is gone (the user's
+// wish). Up to there it is in his pictures (tools\hero\spellball.py); this goes on from the last of them, at the same
+// point: 12.4 sprite pixels from his left, 18.9 from the top of that frame.
+enum { BURST = 9 };
+static int g_burst;  // steps since then
+static void drawBurst(u16* out, const Figure& f) {
+    if (&f.l != &poses(1) || &f.c != &f.l.cels[cels(1) - 1] || g_burst >= BURST) return;
+    double t = g_burst / (double)(BURST - 1), rad = (4.6 + 8.5 * t) * f.sx, op = 0.95 * pow(1 - t, 0.8);
+    double cx = f.left + (f.l.mirror ? f.c.w - 12.4 : 12.4) * f.sx, cy = f.top + 18.9 * f.sy;
+    for (int y = max(0, (int)(cy - rad * 4.5)); y < min((int)H, (int)(cy + rad * 4.5) + 1); y++)
+        for (int x = max(0, (int)(cx - rad * 4.5)); x < min(g_w, (int)(cx + rad * 4.5) + 1); x++) {
+            double dx = x - cx, dy = y - cy, d = sqrt(dx * dx + dy * dy) / rad;
+            double ball = exp(-pow(d / 0.8, 2.4)), ring = exp(-(d - 0.8) * (d - 0.8) / 0.07), halo = exp(-d * d / 3.6) * 0.9 * op;
+            double ex = dx + rad * 0.25, ey = dy + rad * 0.3, core = exp(-(ex * ex + ey * ey) / (rad * rad * 0.2)) * (1 - t);
+            double k = min(1.0, (ball * (1 - t) + ring * t) * op + core * op * 0.5);
+            static const double blue[3] = {70, 150, 255}, white[3] = {235, 250, 255}, glow[3] = {40, 110, 255};
+            u16& o = out[y * g_w + x];
+            int c[3] = {(o >> 11) * 255 / 31, (o >> 5 & 63) * 255 / 63, (o & 31) * 255 / 31};
+            for (int i = 0; i < 3; i++) {
+                double col = blue[i] * (1 - core * 0.85) + white[i] * core * 0.85;
+                c[i] = (int)min(255.0, c[i] * (1 - k) + col * k + halo * glow[i] * (1 - k));
+            }
+            o = pack(c[0], c[1], c[2]);
+        }
+}
+
 static void drawHero(u16* out, const Figure& f) {
     struct Always { bool was = qfg4::hdSprites; Always() { qfg4::hdSprites = true; } ~Always() { qfg4::hdSprites = was; } } always;  // so large, the sprites have no eyes
     if (qfg4::painted(f.c)) {
@@ -125,6 +157,7 @@ static void drawHero(u16* out, const Figure& f) {
         RECT r = {max(0, (int)floor(f.left - mx)), max(0, (int)floor(f.top - my)), min(g_w, (int)(f.left + f.w + mx) + 1),
                   min((int)H, (int)(f.top + f.c.h * f.sy + my) + 1)};
         qfg4::draw(qfg4::Painting(f.c, f.l.mirror, f.left, f.top, f.sx, f.sy), out, g_w, r, 0, 0);
+        drawBurst(out, f);
         return;
     }
     for (int j = max(0, -f.top); j < f.h && f.top + j < H; j++)
@@ -384,7 +417,7 @@ static void turn(void* p) {
         return press(g_button);
     }
     int by = at<int>(p, PAGE_CLASS) >= HEROES ? 1 : (g_wanted - at<int>(p, PAGE_CLASS) + HEROES) % HEROES;
-    bool still = g_cel[g_wanted] + 1 < (int)poses(g_wanted).cels.size();  // his movement is seen to the end
+    bool still = g_cel[g_wanted] + 1 < cels(g_wanted);  // his movement is seen to the end
     if (!by) {
         if (!still && now - g_pressed > 150) g_stage = SHEET;
     } else if (now - g_pressed > 150) press(g_button = by == 1 ? g_next : g_before);
@@ -418,7 +451,8 @@ bool chooserShown() {
         memset(g_cel, 0, sizeof g_cel);
     }
     if (g_stage == TURNING) turn(p);
-    if (GetTickCount() - g_moved > 90) {  // whom the mouse is on shows what he can do; the others go back to rest
+    static const DWORD pace = getenv("QFG5_CHOOSERPACE") ? atoi(getenv("QFG5_CHOOSERPACE")) : 90;  // slower for tests, to see each step
+    if (GetTickCount() - g_moved > pace) {  // whom the mouse is on shows what he can do; the others go back to rest
         g_moved = GetTickCount();
         int who = g_stage == DOORS ? g_hover : g_stage == TURNING ? g_wanted : heroOf(p);
         // As in QFG3: the fighter and the wizard are heard as they begin, the wizard's flame and the thief's blade when they are done.
@@ -427,9 +461,10 @@ bool chooserShown() {
         bool hero = who >= 0 && who < HEROES;
         if (who != heard && hero && begins[who]) playSound3(begins[who]);
         heard = who;
-        if (hero && ends[who] && g_cel[who] + 2 == (int)poses(who).cels.size()) playSound3(ends[who]);
+        g_burst = who == 1 && g_cel[1] == cels(1) - 1 ? min(g_burst + 1, (int)BURST) : 0;
+        if (hero && ends[who] && g_cel[who] + 2 == cels(who)) playSound3(ends[who]);
         for (int i = 0; i < HEROES; i++) {
-            if (i == who) g_cel[i] = min(g_cel[i] + 1, (int)poses(i).cels.size() - 1);
+            if (i == who) g_cel[i] = min(g_cel[i] + 1, cels(i) - 1);
             else if (g_cel[i]) g_cel[i]--;
         }
     }

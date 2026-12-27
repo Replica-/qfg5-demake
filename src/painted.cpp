@@ -5,6 +5,7 @@
 #include <math.h>
 #include <list>
 #include <map>
+#include <algorithm>
 #include <memory>
 #include "qfg4.h"
 
@@ -13,23 +14,97 @@ namespace qfg4 {
 struct Art { int w, h; std::vector<DWORD> px; };
 
 bool hdSprites = true;
+int heroLook = LOOK_PAINTED;
+
+// The hero's own pictures: QFG3's and QFG4's, swimming, and with other weapons; not the large ones for choosing him, nor those lent to others.
+static bool himself(const Cel& c) { const int game = c.art >> 24; return ((game == 3 || game == 4) && (c.art >> 12 & 4095) < 100) || (game >= 5 && game <= 9); }
+bool heroPainted() { return hdSprites && heroLook != LOOK_SPRITE; }
 
 // Pictures of what the old games do not have: these are there in the sprites' pixels too. Other weapons, and Katrina from
 // the front without her hood.
-static bool added(const Cel& c) { return c.art >> 24 >= WITH_SPEAR || c.art >> 12 == (4 << 12 | 292); }
+static bool added(const Cel& c) { return (c.art >> 24 >= WITH_SPEAR && c.art >> 24 != FIELD) || c.art >> 12 == (4 << 12 | 292); }
+
+// The figures were painted on olive green, and their outermost pixels kept a tint of it: a pale line round everybody,
+// plain to see when he stands large before a dark wall. So the rim takes its colour from a little further inside.
+static void rimless(Art& a) {
+    const int w = a.w, h = a.h, R = 15, BIG = 1 << 28;  // distances in thirds of a pixel (3 straight, 4 aslant)
+    std::vector<int> d(w * h), e(w * h), from(w * h);
+    auto sweep = [&](std::vector<int>& v, bool carry) {
+        auto take = [&](int i, int j, int cost) {
+            if (v[j] + cost < v[i]) {
+                v[i] = v[j] + cost;
+                if (carry) from[i] = from[j];
+            }
+        };
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) {
+                const int i = y * w + x;
+                if (x) take(i, i - 1, 3);
+                if (y) take(i, i - w, 3);
+                if (x && y) take(i, i - w - 1, 4);
+                if (y && x + 1 < w) take(i, i - w + 1, 4);
+            }
+        for (int y = h - 1; y >= 0; y--)
+            for (int x = w - 1; x >= 0; x--) {
+                const int i = y * w + x;
+                if (x + 1 < w) take(i, i + 1, 3);
+                if (y + 1 < h) take(i, i + w, 3);
+                if (x + 1 < w && y + 1 < h) take(i, i + w + 1, 4);
+                if (y + 1 < h && x) take(i, i + w - 1, 4);
+            }
+    };
+    for (int i = 0; i < w * h; i++) {
+        const int x = i % w, y = i / w;
+        d[i] = a.px[i] >> 24 > 128 && x && y && x < w - 1 && y < h - 1 ? BIG : 0;  // how far inside
+    }
+    sweep(d, false);
+    for (int i = 0; i < w * h; i++) e[i] = d[i] >= R ? 0 : BIG, from[i] = i;  // how far from what is well inside, and which pixel that is
+    sweep(e, true);
+    const std::vector<DWORD> old = a.px;
+    for (int i = 0; i < w * h; i++) {
+        const DWORD c = old[i];
+        if (!(c >> 24) || d[i] >= R || e[i] > R * 5 / 2) continue;
+        const DWORD s = old[from[i]];
+        const int f = min(256, (R - d[i]) * 410 / R);  // of 256
+        DWORD out = c & 0xFF000000;
+        for (int k = 0; k < 24; k += 8) out |= (((c >> k & 255) * (256 - f) + (s >> k & 255) * f) >> 8) << k;
+        a.px[i] = out;
+    }
+}
 
 static const Art* art(const Cel& c) {
     static std::map<int, Art> all;  // w = 0: there is none
     if (!c.art) return 0;
-    const bool coarse = added(c) && !hdSprites;
-    const int key = c.art | coarse << 30;
+    const bool coarse = added(c) && !(himself(c) ? heroPainted() : hdSprites);
+    const bool d = himself(c) || c.art >> 12 == (3 << 12 | 140);  // his pictures, those for choosing him too, have a folder of their own
+    const int key = c.art | coarse << 30 | d << 28;
     auto it = all.find(key);
     if (it == all.end()) {
+        if (c.art >> 24 == FOE || c.art >> 24 == FIELD) {  // a monster is a hundred large pictures: keep those of the last four kinds only
+            static std::vector<int> lists[2];
+            std::vector<int>& kinds = lists[c.art >> 24 == FIELD];
+            const int kind = c.art >> 12;
+            if (std::find(kinds.begin(), kinds.end(), kind) == kinds.end()) {
+                kinds.push_back(kind);
+                if (kinds.size() > 4) {
+                    for (auto i = all.begin(); i != all.end();) i = (i->first & 0x3FFFFFFF) >> 12 == kinds[0] ? all.erase(i) : std::next(i);
+                    kinds.erase(kinds.begin());
+                }
+            }
+        }
         it = all.emplace(key, Art()).first;
         Art& a = it->second;
         char name[64];
         sprintf_s(name, "hero\\%d-%d-%d-%d%s.png", c.art >> 24, c.art >> 12 & 4095, c.art >> 6 & 63, c.art & 63, coarse ? "p" : "");
-        if (!loadPicture(besideDll(name), a.w, a.h, a.px)) a.w = 0;
+        bool there = false;
+        if (d) {
+            char other[64];
+            sprintf_s(other, "hero\\d\\%s", name + 5);
+            there = loadPicture(besideDll(other), a.w, a.h, a.px);
+        }
+        if (!there && !loadPicture(besideDll(name), a.w, a.h, a.px)) a.w = 0;
+        const bool panel = c.art >> 24 == 3 && (c.art >> 12 & 4095) >= 550;  // of the battle: straight edges on marble
+        if (a.w >= 4 * (c.w + 2 * MARGIN) && c.art >> 24 != FIELD && !panel) rimless(a);  // not the ones in the sprite's own pixels
     }
     return it->second.w ? &it->second : 0;
 }
@@ -71,7 +146,95 @@ const View* folkView(int number) {
     return (all[number] = std::move(v)).get();
 }
 
-bool painted(const Cel& c) { return (hdSprites || added(c)) && art(c) != 0; }
+// A monster as the battle shows it: one picture for every frame of QFG5's own animations, 8 of its pixels to one of a sprite's.
+const FoeArt* foeArt(int number) {
+    static std::map<int, std::unique_ptr<FoeArt>> all;
+    static std::map<int, std::unique_ptr<View>> views;
+    auto it = all.find(number);
+    if (it != all.end()) return it->second.get();
+    std::unique_ptr<FoeArt> a;
+    char name[64];
+    sprintf_s(name, "hero\\%d-%d.txt", FOE, number);
+    if (FILE* f = fopen(besideDll(name), "r")) {
+        a.reset(new FoeArt());
+        a->at.assign(64 * 64 * 2, -1);
+        std::unique_ptr<View> v(new View());
+        memset(v->pal, 0, sizeof v->pal);
+        memset(v->clear, 0, sizeof v->clear);
+        int l, c;
+        double x, y;
+        if (fscanf(f, " ready %lf", &a->ready) != 1) a->ready = 0;
+        while (fscanf(f, "%d %d %lf %lf", &l, &c, &x, &y) == 4 && l >= 0 && l < 64 && c >= 0 && c < 64) {
+            unsigned char b[24];
+            sprintf_s(name, "hero\\%d-%d-%d-%d.png", FOE, number, l, c);
+            FILE* g = fopen(besideDll(name), "rb");
+            if (!g) continue;
+            const bool ok = fread(b, 1, sizeof b, g) == sizeof b;
+            fclose(g);
+            if (!ok) continue;
+            while ((int)v->loops.size() <= l) v->loops.push_back(Loop()), v->loops.back().mirror = false;
+            Loop& loop = v->loops[l];
+            if ((int)loop.cels.size() != c) continue;  // the frames come in order
+            Cel cel;
+            cel.w = (b[18] << 8 | b[19]) / 8 - 2 * MARGIN, cel.h = (int)((b[22] << 8 | b[23]) / 9.6 + 0.5) - 2 * MARGIN;
+            cel.dx = cel.dy = 0, cel.skip = 0;
+            cel.px.assign(max(1, cel.w * cel.h), 0);
+            cel.art = FOE << 24 | number << 12 | l << 6 | c;
+            loop.cels.push_back(std::move(cel));
+            a->at[(l * 64 + c) * 2] = x, a->at[(l * 64 + c) * 2 + 1] = y;
+        }
+        fclose(f);
+        a->view = v.get();
+        views[number] = std::move(v);
+        if (a->ready <= 0) a.reset();
+    }
+    return (all[number] = std::move(a)).get();
+}
+
+// A monster in the rooms: QFG5's animations from five sides, the other three being mirror images.
+const FieldArt* fieldArt(int number) {
+    static std::map<int, std::unique_ptr<FieldArt>> all;
+    auto it = all.find(number);
+    if (it != all.end()) return it->second.get();
+    std::unique_ptr<FieldArt> a;
+    char name[64];
+    sprintf_s(name, "hero\\%d-%d.txt", FIELD, number);
+    if (FILE* f = fopen(besideDll(name), "r")) {
+        a.reset(new FieldArt());
+        memset(a->view.pal, 0, sizeof a->view.pal);
+        memset(a->view.clear, 0, sizeof a->view.clear);
+        a->at.assign(64 * 64 * 2, 0);
+        int anim, frames, l, c;
+        double x, y;
+        bool ok = fscanf(f, "%lf %d %d %d", &a->unit, &a->bright, &a->ready, &a->walk) == 4 && a->unit > 0;
+        while (ok && fscanf(f, "%d %d %d %d %lf %lf", &anim, &frames, &l, &c, &x, &y) == 6) {
+            if (l < 0 || l >= 64 || c < 0 || c >= 64) continue;
+            unsigned char b[24];
+            sprintf_s(name, "hero\\%d-%d-%d-%d.png", FIELD, number, l, c);
+            FILE* g = fopen(besideDll(name), "rb");
+            if (!g) continue;
+            const bool whole = fread(b, 1, sizeof b, g) == sizeof b;
+            fclose(g);
+            if (!whole) continue;
+            while ((int)a->view.loops.size() <= l) a->view.loops.push_back(Loop()), a->view.loops.back().mirror = false;
+            Loop& loop = a->view.loops[l];
+            a->moves[anim] = {frames, l - l % 5};
+            if ((int)loop.cels.size() != c) continue;  // the frames come in order; an animation may use those of another
+            Cel cel;
+            cel.w = (b[18] << 8 | b[19]) / 8 - 2 * MARGIN, cel.h = (int)((b[22] << 8 | b[23]) / 9.6 + 0.5) - 2 * MARGIN;
+            cel.dx = cel.dy = 0, cel.skip = 0;
+            cel.px.assign(max(1, cel.w * cel.h), 0);
+            cel.art = FIELD << 24 | number << 12 | l << 6 | c;
+            loop.cels.push_back(std::move(cel));
+            a->at[(l * 64 + c) * 2] = x, a->at[(l * 64 + c) * 2 + 1] = y;
+        }
+        fclose(f);
+        if (!ok || !a->moves.count(a->ready)) a.reset(), logf("%s is damaged", besideDll(name));
+    }
+    return (all[number] = std::move(a)).get();
+}
+
+bool painted(const Cel& c) { return ((himself(c) ? heroPainted() : hdSprites) || added(c)) && art(c) != 0; }
 
 // The colour round x, y (in the sprite's pixels, unmirrored) over du by dv of them. Alpha is 0..255, the colours are
 // multiplied by it already.
@@ -193,14 +356,15 @@ std::vector<RECT> finer(const WORD* px, int width, int height) {
     return all;
 }
 
-void drawFiner(const WORD* px, int width, DWORD* out, int pitch, int k) {
+void drawFiner(const WORD* px, int width, DWORD* out, int pitch, int k, bool based) {
     auto wide = [](WORD c) { DWORD r = c >> 11, g = c >> 5 & 63, b = c & 31; return (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2); };
     for (auto& d : g_drawn)
         for (int y = d.r.top; y < d.r.bottom; y++)
             for (int x = d.r.left; x < d.r.right; x++) {
                 DWORD c = wide(px[y * width + x]);
-                for (int j = 0; j < k; j++)
-                    for (int i = 0; i < k; i++) out[(y * k + j) * pitch + x * k + i] = c;
+                if (!based)
+                    for (int j = 0; j < k; j++)
+                        for (int i = 0; i < k; i++) out[(y * k + j) * pitch + x * k + i] = c;
             }
     for (auto& d : g_drawn) {
         const int w = d.r.right - d.r.left;
@@ -208,12 +372,13 @@ void drawFiner(const WORD* px, int width, DWORD* out, int pitch, int k) {
             for (int x = d.r.left; x < d.r.right; x++) {
                 const int n = (y - d.r.top) * w + x - d.r.left;
                 if (px[y * width + x] != d.now[n]) continue;
-                DWORD o = wide(d.under[n]);
+                const DWORD plain = wide(d.under[n]), *room = based ? fineRoomAt(x, y, d.under[n]) : 0;
                 for (int j = 0; j < k; j++)
                     for (int i = 0; i < k; i++) {
                         int q[4] = {0, 0, 0, 0};
                         d.p.at(x + (i + 0.5) / k, y + (j + 0.5) / k, 1.0 / k, q);
                         const int rest = 255 - q[3];
+                        const DWORD o = room ? room[j * fineRoomPitch() + i] : plain;
                         DWORD c = 0;
                         for (int s = 0; s < 3; s++) c = c << 8 | min(255, q[s] + (int)(o >> (16 - 8 * s) & 255) * rest / 255);
                         out[(y * k + j) * pitch + x * k + i] = c;

@@ -73,6 +73,8 @@ static bool build(const Piece& p, const u8* original, std::vector<u8>& out) {
 static u8* __fastcall hookLoad(void* self, void*, int type, int number, int* size) {
     u8* d = origLoad(self, 0, type, number, size);
     if (!d || type != PICTURE) return d;
+    static const bool tell = getenv("QFG5_PICS") != 0;  // for finding out which picture is what
+    if (tell) { const DWORD* s = (const DWORD*)(d + LOOP + 4); logf("picture %d: %lu x %lu, %lu frames, mode %lu", number, s[2], s[3], s[4], *(DWORD*)d); }
     for (const Piece& p : g_pieces) {
         if (p.number != number) continue;
         const DWORD* s = (const DWORD*)(d + LOOP + 4);

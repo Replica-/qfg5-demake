@@ -115,7 +115,7 @@ const View* armedView(int kind) {
 const View* swimBlow(double tilt, int kind) {
     static std::map<int, std::unique_ptr<View>> all;
     const int loop = kind == WITH_SPEAR ? 1 : kind == WITH_TRIDENT ? 2 : kind == WITH_DAGGER ? 3 : 0, degrees = (int)(tilt * 57.2958 + 0.5);
-    if (!loop || !hdSprites) return 0;
+    if (!loop || !heroPainted()) return 0;
     std::unique_ptr<View>& v = all[degrees * 4 + loop];
     if (!v) {
         v.reset(new View());

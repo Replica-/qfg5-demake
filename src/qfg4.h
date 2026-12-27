@@ -1,5 +1,6 @@
 #pragma once
 #include <windows.h>
+#include <map>
 #include <vector>
 
 // Sprites read from the player's own copy of Quest for Glory 4 (RESOURCE.MAP / RESOURCE.000).
@@ -30,6 +31,13 @@ bool openOther(int game, const char* folder);
 const View* viewOf(int game, int number);
 enum { FOLK = 10 };                    // "game" of the townspeople who only exist as paintings
 const View* folkView(int number);
+enum { FOE = 11 };                     // monsters in battle: hero\11-<model>-<animation>-<frame>.png, drawn by tools/townspeople/foe.py
+struct FoeArt { const View* view = 0; double ready = 0; std::vector<double> at; };  // ready: height of the first ready frame; at: ground point of loop * 64 + cel, x and y, in the picture's pixels
+const FoeArt* foeArt(int number);      // null if there is none
+enum { FIELD = 12 };                   // monsters in the rooms, from five sides: hero\12-<model>-<loop>-<cel>.png (tools/townspeople/field.py)
+struct FieldMove { int frames, loop; };  // frames of QFG5's own; the first of its five loops: front, front-left, left, back-left, back
+struct FieldArt { View view; double unit; int bright, ready, walk; std::map<int, FieldMove> moves; std::vector<double> at; };  // unit: pixels to one of the model's
+const FieldArt* fieldArt(int number);  // null if there is none
 const View* cleanView(int game, int number);  // without the sparkles and shadow around the figure
 enum { STROKE = 12 };                  // frames of the painted swimming
 const View* swimView(double tilt);  // tilt: how far he will be raised, in radians; his head stays level
@@ -38,6 +46,9 @@ const View* armedView(int kind);  // fighting with a spear, trident, axe or staf
 const View* swimBlow(double tilt, int kind);  // a thrust while swimming
 enum { MARGIN = 3 };                   // a painting reaches this many of the sprite's pixels past it on every side
 extern bool hdSprites;                 // the painted hero; false = the old sprites everywhere
+enum { LOOK_PAINTED, LOOK_SPRITE, LOOKS };
+bool heroPainted();                    // he is seen in one of his paintings
+extern int heroLook;                   // the hero painted (hero\d\*.png) or as his own sprite, whatever the others are. F8 switches
 bool painted(const Cel& c);
 struct Painting {                      // one of them on the screen; left, top and the size of a sprite's pixel are of the sprite
     const void* art;
@@ -56,7 +67,7 @@ struct Painting {                      // one of them on the screen; left, top a
 void draw(const Painting& p, WORD* px, int pitch, RECT r, int ox, int oy, bool is555 = false, WORD* depth = 0, WORD z = 0);
 void frameShown();                     // what is drawn from now on belongs to the next frame
 std::vector<RECT> finer(const WORD* px, int width, int height);  // the places in this picture that drawFiner improves
-void drawFiner(const WORD* px, int width, DWORD* out, int pitch, int k);  // draws those k times larger
+void drawFiner(const WORD* px, int width, DWORD* out, int pitch, int k, bool based);  // draws those k times larger
 bool picture2(int number, int& w, int& h, std::vector<unsigned short>& px);  // one of QFG2's, 565, F81Fh = transparent
 
 }  // namespace qfg4

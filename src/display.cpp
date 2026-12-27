@@ -69,6 +69,7 @@ static bool openDevice() {
               SUCCEEDED(g_dev->CreateRenderTarget(g_bigW, g_bigH, D3DFMT_X8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &g_big, 0)) &&
               SUCCEEDED(g_dev->CreateOffscreenPlainSurface(g_bigW, g_bigH, D3DFMT_X8R8G8B8, D3DPOOL_SYSTEMMEM, &g_fine, 0));
     if (!ok) closeDevice();
+    fineRoomCovered(RECT{0, 0, g_w, H}, g_w);  // the new surfaces are empty
     return ok;
 }
 
@@ -91,7 +92,20 @@ static void layout() {
     g_outY = (c.bottom - g_outH) / 2;
 }
 
-// The painted hero in the monitor's own pixels.
+// Each pixel k by k times. The graphics card's own enlargement is a pixel off in places, which showed as a rectangle
+// round everybody who is drawn finer; so the whole picture is enlarged here.
+static void enlarge(const WORD* px, DWORD* out, int pitch, int k) {
+    for (int y = 0; y < H; y++) {
+        DWORD *row = out + y * k * pitch, *d = row;
+        for (int x = 0; x < g_w; x++) {
+            const DWORD c = rgb565(px[y * g_w + x]);
+            for (int i = 0; i < k; i++) *d++ = c;
+        }
+        for (int j = 1; j < k; j++) memcpy(row + j * pitch, row, g_w * k * 4);
+    }
+}
+
+// The picture enlarged, and on it the painted hero in the monitor's own pixels.
 static void presentFiner(const WORD* px) {
     const int k = g_bigH / H;
     D3DLOCKED_RECT lr;
@@ -99,20 +113,21 @@ static void presentFiner(const WORD* px) {
     LARGE_INTEGER f, a, b;
     QueryPerformanceCounter(&a);
     std::vector<RECT> places = qfg4::finer(px, g_w, H);
-    if (places.empty() || FAILED(g_fine->LockRect(&lr, 0, 0))) return;
-    qfg4::drawFiner(px, g_w, (DWORD*)lr.pBits, lr.Pitch / 4, k);
+    if (FAILED(g_fine->LockRect(&lr, 0, 0))) return;
+    const bool room = qfg4::hdSprites && fineRoom(px, g_w, H, (DWORD*)lr.pBits, lr.Pitch / 4, k);
+    if (!room && !(qfg4::hdSprites && fineOverland(px, g_w, H, (DWORD*)lr.pBits, lr.Pitch / 4, k))) enlarge(px, (DWORD*)lr.pBits, lr.Pitch / 4, k);
+    if (!places.empty()) qfg4::drawFiner(px, g_w, (DWORD*)lr.pBits, lr.Pitch / 4, k, true);
     g_fine->UnlockRect();
-    for (RECT r : places) {
-        r.left *= k, r.top *= k, r.right *= k, r.bottom *= k;
-        POINT at = {r.left, r.top};
-        g_dev->UpdateSurface(g_fine, &r, g_big, &at);
-    }
+    if (room)
+        for (const RECT& r : places) fineRoomCovered(r, g_w);
+    else fineRoomCovered(RECT{0, 0, g_w, H}, g_w);
+    g_dev->UpdateSurface(g_fine, 0, g_big, 0);
     QueryPerformanceCounter(&b);
     QueryPerformanceFrequency(&f);
     static int frames;
     static double ms;
     ms += (b.QuadPart - a.QuadPart) * 1000.0 / f.QuadPart;
-    if (++frames == 200) {
+    if (++frames == (opt.headless ? 20 : 200)) {
         if (opt.headless) logf("finer hero: %.1f ms a frame, %d times", ms / frames, k);
         frames = 0, ms = 0;
     }
@@ -246,14 +261,16 @@ static void frameDone() {
     g_frames++;
     static WORD* withBar;
     if (!g_frozenAt) {
-        bool top = topbarShown(), low = measuresShown(), choosing = chooserShown(), bar = top || low || choosing;
+        bool top = topbarShown(), low = measuresShown(), choosing = chooserShown(), title = !choosing && titleShown(), talking = !choosing && !title && talkShown(), bar = top || low || choosing || title || talking;
         if (bar) {
             if (!withBar) withBar = (WORD*)malloc(g_w * H * 2);
             EnterCriticalSection(&g_lock);
             memcpy(withBar, g_front, g_w * H * 2);
+            if (talking) talkDraw(withBar);
             if (low) drawMeasures(withBar);
             if (top) topbarDraw(withBar);
             if (choosing) chooserDraw(withBar);
+            if (title) titleDraw(withBar);
             LeaveCriticalSection(&g_lock);
         }
         g_choosing = choosing;
@@ -746,8 +763,14 @@ static void runCommand(char* line) {
             PostMessageA(g_wnd, WM_CHAR, (BYTE)*c, 1);
             Sleep(40);
         }
-    } else if (!strcmp(cmd, "hd")) qfg4::hdSprites = atoi(arg) != 0;  // as F12 does
+    } else if (!strcmp(cmd, "screens")) g_screens = x != 0;  // as F9 does
+    else if (!strcmp(cmd, "hd")) qfg4::hdSprites = atoi(arg) != 0;  // as F12 does
+    else if (!strcmp(cmd, "look")) nextLook(x);  // as F8 does: 0 painted, 1 the sprite
     else if (!strcmp(cmd, "note")) topbarNote(arg);
+    else if (!strcmp(cmd, "hour")) {  // the game's clock: 0 to 23
+        void* hero = *(void**)0x568088;
+        if (hero) *(double*)((BYTE*)hero + 0xF8) = x % 24 * 3600.0;
+    }
     else if (!strcmp(cmd, "shot")) saveShot(arg);
     else if (!strcmp(cmd, "bigshot")) {
         char p[MAX_PATH];
@@ -758,11 +781,15 @@ static void runCommand(char* line) {
     }
     else if (!strcmp(cmd, "room")) {  // room number and entrance: what the game's doors ask of the engine
         BYTE* e = *(BYTE**)0x5665B8;
-        *(int*)(e + 0xCC) = y;
+        *(int*)(e + 0xCC) = 0;
         *(int*)(e + 0xD0) = x;
+        *(int*)(e + 0xD4) = 0;  // which picture of the room; one left from a room with more of them crashes the game
+        *(int*)(e + 0xD8) = y;
         *(int*)(e + 0xC4) = 1;
     }
     else if (!strcmp(cmd, "as")) g_heroAs = x;  // 10 = himself
+    else if (!strcmp(cmd, "map")) g_mapY = y, g_mapX = x;  // 0 0 = which places he could walk to
+    else if (!strcmp(cmd, "foe")) g_foeAs = x;  // 0 = themselves
     else if (!strcmp(cmd, "2d")) g_enabled = x != 0;
     else if (!strcmp(cmd, "easyrun")) g_easyRun = x != 0;
     else if (!strcmp(cmd, "quit")) {
@@ -806,22 +833,27 @@ static int g_inRoom;    // a room is being drawn
 static BYTE* g_sheet;
 static int g_inBar;
 
-static BYTE* addressFor(void* caller) {
+static BYTE* addressFor() {
     if (g_inBar) return g_sheet;
-    bool map = (DWORD)caller - 0x4DCE10 < 0x200;  // a map seen from above, which fills the room's rectangle
-    return g_screen + (g_inRoom || map ? 0 : sideWidth() * 2);
+    return g_screen + (g_inRoom ? 0 : sideWidth() * 2);
 }
 
 static void __fastcall hookLock(ScreenLock* l, void*) {
     origLock(l, 0);
     if (l->count == 1) g_screen = l->px;
-    l->px = addressFor(_ReturnAddress());
+    l->px = addressFor();
+}
+
+// The map seen from above also starts at the screen's left edge.
+void wholeScreen(bool on) {
+    g_inRoom += on ? 1 : -1;
+    if (g_screen) ((ScreenLock*)(*(BYTE**)0x5665B8 + 0x88))->px = addressFor();
 }
 
 // The address is also read between two locks.
 static void __fastcall hookUnlock(ScreenLock* l, void*) {
     origUnlock(l, 0);
-    l->px = addressFor(0);
+    l->px = addressFor();
 }
 
 // ---- rooms as high as the screen -----------------------------------------------------------
@@ -843,12 +875,12 @@ struct IntoSheet {
         l = (ScreenLock*)(*(BYTE**)0x5665B8 + 0x88);
         g_inBar++;
         g_barDrawn = true;
-        l->px = addressFor(0);
+        l->px = addressFor();
     }
     ~IntoSheet() {
         if (!on) return;
         g_inBar--;
-        l->px = addressFor(0);
+        l->px = addressFor();
     }
 };
 
@@ -985,12 +1017,15 @@ typedef int(__fastcall* RoomFn)(void* self, void* edx);
 static RoomFn origRoom;
 static int __fastcall hookRoom(void* self, void*) {
     ScreenLock* l = (ScreenLock*)(*(BYTE**)0x5665B8 + 0x88);
+    overlandGone();
     g_inRoom++;
     if (g_screen) l->px = g_screen;
+    screensBefore(self);
     int r = origRoom(self, 0);
+    screensAfter();
     g_inRoom--;
     if (g_screen) {
-        l->px = addressFor(0);
+        l->px = addressFor();
         if (!barHidden()) pavement();
     }
     return r;
@@ -1006,7 +1041,7 @@ static void __fastcall hookClear(void* engine, void*) {
 
 // The game copies only what changed to the screen; with two ways of counting columns it is simply everything.
 static int __fastcall hookChanged(void* engine, void*, void*) {
-    if (g_screen && !*(void**)((BYTE*)engine + 0xBC))  // no room, so a menu: nothing of the last room beside it
+    if (g_screen && !*(void**)((BYTE*)engine + 0xBC) && !overlandShown())  // no room, so a menu: nothing of the last room beside it
         for (int y = 0; y < H; y++) {
             WORD* row = (WORD*)g_screen + y * g_w;
             memset(row, 0, sideWidth() * 2);

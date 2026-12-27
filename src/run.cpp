@@ -19,6 +19,17 @@ static void* hero() {
 static bool walking() { int d = at<int>(hero(), DOING); return d >= 0x100 && d <= 0x10C; }
 static bool runs() { return walking() && (at<int>(hero(), MOVES) & RUNS); }
 
+// While a scene changes or a speech box opens he can be on his way and yet have no animation, for a moment. Telling him to
+// move in another way then reads from address 0 (0x43AA9C): it has to wait.
+static bool animated() {
+    enum { MIND = 0x280, SKELETON = 0x18, ANIMATION = 0x20 };
+    void *h = hero(), *mind = h ? at<void*>(h, MIND) : 0, *skeleton = mind ? at<void*>(mind, SKELETON) : 0;
+    if (skeleton && at<void*>(skeleton, ANIMATION)) return true;
+    static bool said;
+    if (h && !said) said = true, logf("the hero has no animation just now: he is left alone");
+    return false;
+}
+
 typedef void(__fastcall* ClickFn)(void* hero, void* edx, POINT* p, void* target);
 static ClickFn origClick;
 bool g_easyRun;
@@ -50,13 +61,15 @@ static void __fastcall hookClick(void* h, void*, POINT* p, void* target) {
     g_since = GetTickCount();
 }
 
+bool sneaking();
+
 // Running is faster than the game has it and costs more stamina. The game keeps his present speed, in its units per
 // millisecond, and sets it anew whenever he starts to run; it takes stamina off a point or a few at a time.
-static double g_speed = 1, g_cost = 1;
+static double g_speed = 1, g_cost = 1, g_walk = 1;  // walking is a little faster too
 
 static void faster() {
     enum { MIND = 0x280, SPEED = 0xA0, STATS = 0x80, STAMINA = 0x50 };
-    static const double RUN_SPEED = 0.015;
+    static const double RUN_SPEED = 0.015, WALK_SPEED = 0.0065;  // swimming is 0.013, sneaking 0.0035
     static void* whose;
     static int had;
     static double owed;
@@ -75,6 +88,10 @@ static void faster() {
             owed -= more;
             if (more) (*(void(__thiscall***)(void*, int))stats)[0x14 / 4](stats, max(0, has - more));
         }
+    }
+    else if (walking() && !sneaking()) {
+        double& speed = at<double>(mind, SPEED);
+        if (fabs(speed - WALK_SPEED) < 1e-6) speed = WALK_SPEED * g_walk;
     }
     whose = stats, had = at<int>(stats, STAMINA);
 }
@@ -152,7 +169,7 @@ static void __fastcall hookMove(void* body, void*) {
 // Called once per game frame.
 void runTick() {
     faster();
-    if (!hero()) return;
+    if (!hero() || !animated()) return;
     keepPace();
     if (!g_wish) return;
     DWORD now = GetTickCount();
@@ -174,7 +191,8 @@ void runTick() {
 }
 
 void installRun(const char* ini) {
-    g_speed = max(50, min(200, (int)GetPrivateProfileIntA("controls", "RunSpeed", 130, ini))) / 100.0;
+    g_speed = max(50, min(200, (int)GetPrivateProfileIntA("controls", "RunSpeed", 157, ini))) / 100.0;
+    g_walk = max(50, min(200, (int)GetPrivateProfileIntA("controls", "WalkSpeed", 121, ini))) / 100.0;
     g_cost = max(100, min(500, (int)GetPrivateProfileIntA("controls", "RunStamina", 150, ini))) / 100.0;
     static const BYTE code[] = {0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8};
     g_easyRun = GetPrivateProfileIntA("controls", "EasyRun", 1, ini) != 0;

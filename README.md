@@ -9,7 +9,7 @@ read straight from the `RESOURCE.MAP` and `RESOURCE.000` of QFG3 and QFG4.
 ## Play
 
 Run `dist\qfg5-2d.exe`. **F11** switches between the QFG4 sprites and the original 3D, **F12** between
-the hero's original sprites and the painted ones.
+the hero's original sprites and the painted ones. **F8** does the same for the hero alone (`HeroSprite` in the ini keeps the choice).
 Settings are in `dist\qfg5_2d.ini` (`Enabled=0` under `[sprites]` keeps everything 3D).
 
 ## Battles
@@ -75,6 +75,17 @@ Swings, bow shots, cries and blows are QFG5's own sounds; what a blow sounds lik
 hits, by the game's own table; a parry rings like steel on steel. The spells sound as in QFG3. The music is
 QFG5's: one of its five combat tunes, and the ending that belongs to it after a victory. The volumes follow the game's
 settings; `Sound=0` in `[battle]` turns the sounds of the battle screen off, not the music.
+
+## The map of Marete
+
+Painted anew over the game's own (`art\map.jpg`, `tools\paintmap.py`), as wide as the screen. The hero is three pixels there and leaves
+a trail of red dots, as in QFG3. Click anywhere: he finds the way round coasts and mountains, or goes as near as he can. F12
+gives the original map; `[map]` in `dist\qfg5_2d.ini` turns each of these off.
+
+## Fixed screens
+
+In the rooms listed in `Rooms` under `[screens]` (so far 220, the gardens and the arena of Silmaria) the view does not turn with
+the hero. It stands still, and when he comes to its edge the next screen appears, as in the older games. F9 switches it off and on.
 
 ## New game
 
@@ -159,7 +170,7 @@ QFG2. His mouth does not move, QFG5 has one picture of him. `dist\portraits.txt`
 Message boxes, the main menu and their buttons are drawn in marble and gold (`boxes.png`); `Boxes=0` under `[sprites]` brings QFG5's back.
 
 A double click makes the hero run even if the mouse moves a little between the clicks or he is already on his way.
-`EasyRun=0` under `[controls]` brings back the game's own handling. `RunSpeed=130` and `RunStamina=150` make him run 30%
+`EasyRun=0` under `[controls]` brings back the game's own handling. `WalkSpeed=121`, `RunSpeed=157` and `RunStamina=150` make him walk 21% and run 57%
 faster and use half as much stamina again per second; 100 is the original for both.
 
 - `python tools\sci.py "D:\Games\Quest for Glory 4" views sheets` draws every QFG4 view as a picture.
@@ -179,6 +190,8 @@ entrance, 0 if left out) and puts them on one sheet.
 
 Commands: `wait ms`, `move x y`, `click x y`, `rclick x y`, `key vk`, `type text`, `shot name`,
 `bigshot name`, `2d 0|1`, `room number entrance`, `as model` (draws the hero with a character's sprites, 10 = himself),
+`foe model` (shows every monster in the room as that one, 0 = themselves),
+`screens 0` / `screens 1` (as F9), `map x y` (on the map of the island he goes to that place of it, `map 0 0` logs which places he could walk to, `map 0 1` keeps ambushes away),
 `dclick x y gap apart` (two clicks, ms and pixels apart), `pace ms` (logs whether he stands, turns, walks, sneaks (n) or Runs),
 `easyrun 0|1`, `quit`. Set `QFG5_TESTSIZE=2560x1440` to exercise the monitor scaling as
 well (off-screen), and capture it with `bigshot`.

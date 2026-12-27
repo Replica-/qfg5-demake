@@ -10,6 +10,7 @@ void makeBranch(BYTE* out, BYTE op, DWORD from, const void* to);
 // Redirects a function whose first n bytes are whole, position-independent instructions.
 void* detour(DWORD addr, void* hook, int n);
 extern int g_heroAs;    // for tests
+extern int g_foeAs;     // for tests: every monster in the rooms is shown as this one; 0 = as itself
 void installDisplay(const char* dir, const char* ini);
 
 extern int g_w;
@@ -31,6 +32,21 @@ void rightClick();                      // in the middle of the game's screen
 typedef void(__fastcall* ModelFn)(void* model, void* edx);
 extern ModelFn origTransform, origDraw;
 
+void wholeScreen(bool on);              // what is drawn next counts its columns from the screen's left edge
+
+// overland.cpp
+void installOverland(const char* dir, const char* ini);
+bool overlandShown();                   // the map of Marete fills the screen
+extern int g_mapX, g_mapY;              // for tests: he goes to this place of it
+void overlandGone();
+bool fineOverland(const WORD* px, int width, int height, DWORD* out, int pitch, int k);
+
+// screens.cpp: rooms where the view stands still and changes when he comes to its edge
+void installScreens(const char* ini);
+extern bool g_screens;
+void screensBefore(void* view);         // around the game's drawing of a room
+void screensAfter();
+
 // sound.cpp
 void installSound(const char* ini);
 void soundTick();                       // once per frame of the battle
@@ -47,6 +63,7 @@ bool battleTick();                      // called once per game frame; true = it
 extern DWORD g_cheerFrom;  // when the hero began to celebrate in the field; 0 = he does not (qfg5_2d.cpp)
 extern DWORD g_deadFrom;   // when he began to fall down dead there; 0 = alive
 bool heroDead();
+bool showsPart(void* skel, int part);    // that part of a model is not hidden
 extern int g_room;  // number of the room being shown (qfg5_2d.cpp)
 
 // weapons.cpp
@@ -59,6 +76,9 @@ int weaponOut();                        // the item in his hand, 0 = none
 
 // topbar.cpp
 void topbarNote(const char* text);      // a few words under the bar for some seconds
+
+// qfg5_2d.cpp
+void nextLook(int look);                // which painting of the hero is seen (F8)
 
 // portraits.cpp
 void installPortraits(const char* dir, const char* ini);
@@ -76,6 +96,10 @@ bool sneaking();
 void runTick();                         // called once per game frame
 
 // backgrounds.cpp
+bool fineRoom(const WORD* px, int width, int height, DWORD* out, int pitch, int k);  // the room from its painting (backgrounds.cpp)
+const DWORD* fineRoomAt(int x, int y, WORD colour);
+int fineRoomPitch();
+void fineRoomCovered(const RECT& r, int width);
 bool loadPicture(const char* file, int& w, int& h, std::vector<DWORD>& px);
 void installBackgrounds(const char* dir, const char* ini);
 
@@ -87,6 +111,16 @@ enum { SLOTS = 9, SLOT = 40 };          // the game's quick slots for things to 
 const WORD* slotPicture(int i);         // rows are g_w apart; 0 = nothing in that slot, or the game shows it itself (display.cpp)
 bool topbarOn();                        // there is one, and it shows the time
 bool topbarMouse(UINT m, int x, int y, WPARAM buttons);
+
+// talk.cpp
+void installTalk(const char* ini);
+bool talkShown();                       // called once per game frame: somebody speaks
+void talkDraw(WORD* px);
+
+// title.cpp
+void installTitle(const char* dir, const char* ini);
+bool titleShown();                      // called once per game frame: the main menu is open
+void titleDraw(WORD* px);
 
 // chooser.cpp
 void installChooser(const char* dir, const char* ini);

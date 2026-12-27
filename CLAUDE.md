@@ -108,8 +108,97 @@ the project folder as the working directory. `5-<tilt>-0-<n>.png` is the swimmin
   Last of all `chestblend.py art/hero/ .85` (copy the frames to `build/hero/before_chest` first, it starts from there): neck and open chest take the hue of his face at every brightness (the
   throat had a red band, the chest was pink or orange by turns), and the open shirts of 3-2-0-3 to 6 and 4-49-0-3 to 6 are drawn anew, where the painter had made leather of the chest. Battle
   frames are left alone: they blended already. `chests.py` and `chestpage.py` show the results beside the originals.
+  Then `sidefix.py make art/hero/` (3-2-0 and 4-49-0, from copies in `build/hero/before_side`): throat and open chest drawn to the chin, vest closed up to the collar, the far hand of 3-2-0-3 and the
+  torch head of 4-49-0-1 on all of them. The head there is 1.115 times as tall as
+  when he walks: QFG3 gives him one row more of face when he sneaks sideways (the user: "the neck is huge, the face is smaller than the originals"). Neck and collar go behind ear and jaw, never over them.
+  `headsize.py` lays the sprite over the painted heads with a ruler: chin, eyes and hair must be on the same rows. It replaces what `chestblend.py` does there. `sidepage.py` shows whole upper bodies beside the sprite. **Look at the whole figure, not only at the part
+  just mended** (the user had to point out the rest).
 - `pages.py` and `necks.py` show all frames, or all heads and necks, beside the originals. Never name a tool like a library (`torch.py` broke the painter).
 - Only go back over frames that the game uses (the user).
+- **The swimmer** (`5-<tilt>-0-<n>`, also flying): the twelve breaststroke poses of QFG5's own hero are the right ones (the user: "these are the correct
+  frames for swimming"; a crawl assembled from QFG4's levitating sprite, `swimg.py`, was tried and dropped). They looked like a copy of the 3D model, so
+  each figure of the first painting (`build/hero/g/swim<p>_model.png`) is stood upright, enlarged 1.5 times and painted once more, three on a sheet of
+  1152x1024: `swimup.py guide` (leather as dark and brown as when he walks), `SWIM=up swimgpaint.py` (bodies' prompt with "side view", **denoise 0.50,
+  canny 0.4, seed 6**, colours back by 0.6), `swimup.py join 50` (the painter puts something black into the raised hands: skin instead; never recolour yellow there, it turns the hands white), then `asmswimg.py` (cuts out, lays his side head on; no gilding, loose pieces of the neighbouring figure dropped) and
+  `armposes.py swim` for the thrusts.
+  The head in `asmswimg.py`: kept down to the whole chin and a short neck (it was cut at the mouth; the user: "the chin looks wrong"), set back onto the
+  shoulders with a neck drawn behind jaw and collar, and the head is taken straight from the finished walking frame 3-0-0-0 (`walking()`; the user compared the two and wanted them alike). The "hollow eyes" were a hole: the shadow round his eye has the ground's grey and was cut out with it, so holes in the cut-out are filled. `eye()`, which drew an eye over it, is no longer used. `facecmp.py` shows both faces. **Check the swimmer on magenta** (`swimwhole.py`; `swimclose.py [25]` the heads large): on a blue page nobody saw that a fifth of his trousers was cut away, their blue-grey being the old ground's grey. What lies between sure pieces of leg stays; frame 2's boot, cut off by its cell, gets a rounded end (`cap()`); small "skin" specks inside the leather stay (`notleather()`); a red spot at the collar and loose flecks go. Frames 6 to 8 (arms held back), `seat()`: the painter lets the trousers swell up to the far fist and makes trousers of the tunic's skirt; they get a straight upper edge from boot tops to waist and the skirt is painted leather past the belt, as on QFG5's figure (the user: "part of the tunic that's been cut off"). Compare with the layout `build/hero/sheets/swim<p>.png`. His head is tipped 18 degrees down (`NOD`), in the flying frames too: on QFG5's figure he looks down more still (the user: "the face is angled slightly more down"). Clip before
+  writing bytes there: the leather's tint overflowed on white sleeves and came out as yellow strips. `swimheads.py` shows all twelve heads close up.
+
+- **Belt, vest and shoulders**, after everything above: `vestall.py` (27 s; starts from the copies in `build/hero/before_gap`, `before_vest`, `before_buckle`). In it: `unbuckle.py` clears the painter's
+  gold (it was another thing in each frame) and draws one buckle on the painted belt, tilted along the belt, narrower on the diagonals; `brass.py` is that buckle: old brass, round corners, soft edge (the first, bright
+  and square, was "sticking out", the user). `vestsmooth.py` takes the leather without pits from `build/hero/cu/out` and rounds the pointed shoulders of the front walking frames.
+  `neckgap.py` closes the gaps between shoulder and neck of the sneaking frames (3-2-*, 4-49-*). Check on magenta: `gappage.py out.png keys..`, `necksheet.py` (all 143 frames).
+- The chest is **not solved**: the user wants straight pecs, even on both sides, painted by Stable Diffusion ("stop painting things manually"; round looked "like breasts"). `chestsd.py` and `chestfrom.py` are tries that were turned down. The frames in use are those in `build/front_before`: running `vestall.py` loses the shading of 3-5-2-0, copy that folder back after it.
+- **Standing, facing us (3-5-2-0)**: vest, collar and open chest are those of the walking frame 3-0-2-6 (the user picked it; 7 was tried first), bent to the standing outline (the user: "use these 3 frames to correct the standing"): `standvest.py 6 install`, from the copy in
+  `build/hero/before_standvest`. Head, neck, sleeves, belt and legs stay. Everything from neck to belt is stretched evenly (`T6`, `S6`): stretching only the belly lost the V and the straight shadow (the user: "look at the differences"). Then `pecs.py install C` (the painted shadows under the chest deeper, the user's choice of three strengths) and
+  `throat.py 5 7` (the user cut out the throat and said "this here": face 5 pixels to the left, the markings of the throat 7, lifted off the skin and set down unbent; **collar, open chest and vest stay where they are**. `headmove.py`, which moved the collar along, was "the wrong thing"; `headpos.py` measures where they lie in the sprite); each starts from its copy in `before_standvest` (`vest.png`, `pecs.png`). The user likes the chest of 3-0-2-5 to 7: carry it over to other front frames the same way instead of painting a new one. The result is in `build/front_before` too.
+- **Traces of the old buckle** (thin gold slivers beside and under the new one, the user saw them): `beltclean.py out_folder keys..|all`, after everything above, from copies in `build/hero/before_beltclean` (after a new
+  painting of a frame remove its copy there first; `throat.py` needs it run again for 3-5-2-0). Frames seen from the front (`FULL`): belt and leather filled through from the clean columns, then the same buckle again. From the side that eats
+  sleeves and tilts the belt: there `slivers()` takes away the gold pieces only. `beltpage.py` shows before and after, `beltzoom.py` one belt large and brightened. Not used on 3-15-0-7 and most of the selection screen (sparkles).
+- The swimmer's head is 84 pixels high (`C` in `asmswimg.py`): larger looked too big (the user).
+
+# The hero, style D
+
+The user wanted him closer to the sprite: soft, no outlines, the vest's breast plate kept, a flat male chest ("14 is good but the hero now has breasts"), QFG3's green trousers. Chosen from samples: "D looks good".
+**The user: green trousers "are the winner", replace all blue ones.** So `art/hero/d` (copy to `dist/hero/d`) is the only painted set of the hero, 623 frames plus the choosing screen (3-140) and the `...p.png` with other weapons;
+`art/hero` keeps the blue ones as the source for the scripts, the game shows them only if a green one is missing. The pixel sprites are green too (`greenTrousers()` in `src/qfg4.cpp` for QFG4's views). **F8**: painted or his own sprite (`HeroSprite` in the ini).
+Scripts in `tools/hero/styled` (copy to `build/klein`, run from the project folder; Fooocus's Python for wa2, wa3, wb2, wb3):
+- `wa1.py <loop> <n>` (walk) or `wb1.py` (run, stand): the sprite traced into smooth areas, the current picture in the sprite's colours, and the guide (.55 and .45 of them).
+- `wa2.py`, `wb2.py`: painted with Fooocus, denoise .45, canny .5, seed 6, three to a sheet, then the sprite's light and shadow put back (.8, 9 px).
+- `chain.sh`: the diagonals' heads by FLUX.2 klein, with a **short prompt**; long ones invent beards and jackets.
+- `wa3.py`, `wb3.py <loop>`: chest shadow, clean edge, one head for each direction, then half and half with the current picture (moved onto each other first), one buckle. "Muscular" in the prompt gives breasts.
+- `export.py <loops>`: cut out, into both folders.
+
+- All other room poses (`poses.txt`, 290 frames): `wc1.py <loops>` guides, each frame on its own canvas, `wc2.py` paints (start it with `polite.sh`: it gives way when ComfyUI has work, both do not fit on the card), `wc3.py <loops>` finishes and
+  lays sparkles, flames and blades back on, `wc4.py <out> <frames>` clears the scraps of ground beside the hair (from `build/hero/after_wc3`; the earlier head on the frames in `OLD`, 4-53-0-5 is the earlier picture altogether); all 290 are done, `allheads.py` shows every head. Until a frame is painted `meanwhile.py` gives the old picture in the sprite's colours. `posepage.py` shows sprite, old and new.
+- Battle, other weapons, swimmer: not repainted, `tint.py <loops>` (trousers, leather, a little softer). Choosing screen: `tint140.py`.
+- **Leather in battle, backs and sides** (36 frames; the sword's own swing and thrust are view 23, `backs.txt`): the user kept the pictures ("current is good") but not the pink and tan patches on the vest. Only the leather is new: `g1.py <frames>` (its place, and the sprite's own light and dark in it; shields cut out by hand, `CUT`), `g2.py` (Fooocus, denoise .45, canny .45, seed 6, colours back .7 at 12 px), `g3.py out` (lays it on), `g4.py` (page), `g5.py` (the same leather on spear, trident, axe and staff; the shaft is found by comparing with the axe frame). Copies from before: `build/hero/before_leather`. A whole new painting of the battle frames, and klein (beards, neckerchiefs), were turned down; so were a new wizard for the choosing screen and its blend with the old one.
+- **Look at them on magenta** (`magenta.py`): on green nobody saw the scraps of ground round the collar, which `ground.py` clears.
+
+# Rooms seen from further back
+
+Where he may walk up to the camera his feet left the screen. `tools/walkable.py` works out from the game's floor polygons (RGD) and camera (NOD) how much of the floor lies below the screen (`build/walkable.txt`).
+`tools/widenrooms.py n..` (Fooocus's Python) paints 56 more rows above and 56 below (528 -> 640; the old rows are not touched), `tools/seams.py n..` evens out the join (`build/rooms/wide_done`), `tools/hdwide.py n..`
+makes the double-size picture (1280 rows) for `dist/backgrounds/hd`, keeping the old one in the middle. `src/backgrounds.cpp` sees from the picture's height how far to stand back (640 rows: 1.21 times). Some places
+have two pictures in memory at once (2100 and 2101), so everything about a room is kept for each (`Kept`, `use()`). The pictures from before are in `build/rooms/before_wide`.
+
+# The map of Marete
+
+`tools/paintmap.py` (its head lists the steps: `guide`, `paint m1`, `again m1`, `rocks m12`, `places m12r`, `save m12r_full`; Fooocus's Python for all but the first and last; about 25 minutes) paints IMG/9000 (2304x1600) twice as large
+into `art/map.jpg` (copy to `dist`). Tiles of 1024: woods, coast and sea at denoise 0.42, canny 0.6; rocks 0.34 and 0.8; seed 6, QFG3's travel maps as IP-adapter 0.2; then once over at 0.2.
+What the user asked for:
+- **Palm woods, not grass plains**, in the dark olive green of the original (mean 57,69,17: measure it), and a deep dark sea. Nothing faded.
+- **Each rock formation is specific**: its shape and bands stay. The large tiles made blotches of them; `rocks` paints each from the game's own pixels, four times as large, at 0.36 and canny 0.8. From 0.4 up they
+  become plain boulders.
+- **All roads and points of interest** stay. Roads are listed by hand (`ROADS`): with "dirt roads" in the prompt the painter invents more.
+- `PATHS`: paths which the painter invented in this painting, covered with palms from beside them (`nopaths()`). After another painting look for them anew. The map in use had this done afterwards.
+- City, canal, round ruin, terraced mounds and so on are only a few pixels large: `PLACES` paints each from close by (0.36 to 0.46). The city first, the rocks over its edge, or they turn into houses.
+- **QFG3's red dotted trail and tiny hero** (its script 50 and view 151): he is 1x3 pixels in four frames, and at every second step one pixel (255,75,67) stays behind. Ours are three times as large
+  (`PIXEL`), drawn over the painting by `drawTrail()` and `hookWho()`. The trail goes when he leaves the map, as there.
+
+`src/overland.cpp` draws it over the whole wide screen, finds the way round coasts by the game's own question where he may stand (0x481020), and gives the old map on F12. `[map]` in the ini: `Painted`, `Trail`,
+`FindWay`. Test commands: `map x y` sends him to a place of the map, `map 0 0` logs which icons he can reach (all on Marete itself; the other islands need a ship). `map 0 1` keeps ambushes away and ends the one-time meeting
+(room 767, no icon, at 1408,1220 on the coast path to 1467,1281: the game's own, it is not avoided). A place opens as soon as he sets foot on it: `placesBetween()` leads the way round the other shown places,
+and `leaving()` keeps the place he just left from taking him back at its slanted edge.
+
+# Main menu
+
+`art/title.png` (copy to `dist`): the painted sunset with new lettering (the user chose "1"). FLUX.2 klein misspells letters as small as DRAGON FIRE ("FIIRE"), so only the enlarged logo was repainted (`build/title/klein/G`) and laid back on: `tools/title/logo.py`. The one before is `art/title_before.png`.
+The fire moves: `tools/title/fire.py` cuts the ten painted flames out (G against N1, the same picture painted without flames), every letter plays through six of them, some mirrored, swaying upwards; 60 frames, 40 ms each, in `art/title_fire.png` (copy to `dist`), drawn by `src/title.cpp`.
+Flames painted anew came out too tall and were cut by the big letters.
+
+# Fixed screens
+
+`src/screens.cpp`, tried in room 220 at the user's wish ("edges of the screen cause the game to transition to another screen like in the originals"). The game turns the view only at 0x41B9B0 (panorama column in 16.16);
+there the nearest of a few fixed middles is given instead, once he is within 7% (`EDGE`) of an edge. Neighbours share at least 18%, always more than twice `EDGE`, or he flips to and fro. The zoom is held at 1.03, or the picture creeps.
+Test clicks in rooms count from the game's own 640 columns: the left edge is -108.
+
+# Speech
+
+`src/talk.cpp`: the speaker's face (object of kind 0x50AC58 in the state's slots at +0x8C, position at +0x38 and +0x3C) is put against the left of the
+box with his words, and one edge drawn round both. The game's panel is 118 high with 30 empty rows below the name: seven "add register, 118" are patched
+to 88, so the box ends under the name plate (the user: "a lot of empty space"). `[talk] OneBox=0` turns it off. `QFG5_PICS=1` logs every picture loaded.
 
 # Message boxes
 
@@ -256,5 +345,49 @@ which painting; the height comes from the model against the hero's. The guards a
 - Gort must not become the Hulk: flat black hair, dull skin, sad face (`join.py` puts them back).
 - A pasted head needs the body's skin colour and a neck that fades out (`tone`, `fade`), or it looks stuck on.
 - Skin or cloth near the ground's green (the queen, a dark green sleeve, shaded white silk) is lost in the cut: change its colour first.
-- Not done yet, still 3D: people who do not appear at the start of the game (models 35, 36, 39 to 41, 48, 56, 59 to 61, 65, 67, 70, 71, 73, 74, 103 to 105,
-  113), walking frames, and the enemies outside battle.
+- **People who come later** (35, 36, 39 to 41, 48, 56, 59 to 61, 65, 67, 70, 71, 73, 103 to 105): painted by FLUX.2 klein straight from QFG5's figure, which keeps pose, clothes and outline by itself. `rest1.py`
+  (guides), `kl.sh` (paint, LoRA 0), `rest2.py save` (colours back 0.5, cut by the model's own outline, plain as the hero). Look for forgotten things (the barmaid's bikini top, the user). The katta shopkeeper has Sarra's face (`rest3.py`).
+- **Walking townspeople** (70, 71, 73, 103 to 105): loops 1 side, 2 front, 3 back, eight frames from contact to contact. `walk1.py` (guides, four to a sheet), `walk2.sh`, `walk3.py save`. The ground is bright green, blue for who wears
+  bright green (`BLUE`): on olive the cut-out has holes. Klein raises and lowers heads by turns: `HEADOF` lays one good head on all frames of a direction. **Never edit a shell script while it runs**, bash reads on in it.
+- Model 113 (SPOOF3, the hero's face on a dancer's body) is left as it is: nothing in the game was found to use it (the user: no such thing in the game). Do not make up a story for a model; look whether the game uses it.
+- Not done yet, still 3D: other animations of those people (they show their one pose).
+
+# Monsters in battle
+
+`tools/townspeople/foe.py` (run from `build/folk`; `foes.py` shows them all). The battle shows a monster at one fixed angle (turn -29, 8 degrees from above), so it is
+**painted once** in its ready pose and the painting laid on QFG5's own model: every frame of its animations is the model drawn with that paint, part by part
+(what a part hides of another is filled in from that part's own paint). `sheet` (body without shield, shield beside it), `paint` (Fooocus's Python; prompt of
+`model.py`, canny 0.4, colours back 0.45; **take a: denoise 0.52, seed 6** keeps armour and helmet, from 0.58 up he turns to leather and fur), `try a`,
+`frames a` writes `art/hero/11-<model>-<animation>-<frame>.png` and `11-<model>.txt` (ground point of each). `foeArt()` in `src/painted.cpp`, drawn in
+`drawFoe()` of `src/battle.cpp`; F12 gives the 3D model back. The invader (74) has a second painting, his sword arm stretched out (`SRC`), which the ready pose hides; take `f,e`; colours back 0.6.
+`monster.py` does the same for any other (`C`: animations as in `g_moves`, and who it is): `sheet`, `paint`, `page`, `frames <model> e`, `versus <model>`;
+13 frames of an animation at most, a ready figure 480 pixels tall. All 21 kinds are done with take e (denoise 0.52, seed 6); the paintings are in
+`tools/townspeople/painted/foe<model>.png`. The user: "these are pretty good". The invader's archer is `1074` (the same model with bow and quiver, `HIDE`; take f, seed 1): the battle asks for model + 1000 when he holds a bow. The danger room sometimes has archers only, and then no fight starts: run the test again.
+The game keeps the pictures of four kinds in memory (`art()` in `src/painted.cpp`).
+The painter makes a blot of the boar on his shield: it is drawn back from the model's own.
+
+## The battle's panels
+
+The user wanted "pillars not tribal pattern": marble and fluted columns on the two status panels instead of QFG3's carving. The weapon box has marble and gold but **no temple or pillars in its middle** ("get rid of the pillars near the center"): only the sword, full size, on plain crimson. **The icons in the corners and the sword are QFG3's own pixels** ("revert the icons and the sword";
+klein's warriors and sword were turned down). Scripts in `tools/pillars` (copy to `build/pillars`, run from the project folder): `panels.py` (QFG3's pieces of views 550 to 553), `guide.py` (layout), `paint.sh` (FLUX.2 klein, seed 6 in use; it waits
+for the graphics card), `clean.py` (stray warriors off), `box.png` (the box emptied by klein: only the crimson wall and the frame are used), then `pieces.py`: every piece with its lit and pressed states, the spell panel too, into `art/hero/3-55x-*.png`
+(copy to `dist/hero`). Lettering is Palatino bold, never klein's. F12 gives QFG3's panels back.
+
+## Monsters in the rooms
+
+`tools/townspeople/field.py` (copy to `build/folk`, run from the project folder; the battle's paintings must be in `build/folk/foe` as `p<model>_e.png`). As in battle the painting is laid on QFG5's own
+model, but from four sides: face (0), front (-29, the battle's painting; new for `FRONTS`), side (-90), back (-155). `sheet`, `paint [models] [views]` (Fooocus's Python; denoise 0.52,
+canny 0.4, seed 6, colours back 0.6 at 24 px; `again` = 0.44), `page`, `frames [models]`, `versus <model>` (QFG5's figure above, ours below: look at it every time).
+- Output `art/hero/12-<model>-<loop>-<cel>.png` and `12-<model>.txt` (scale, animations, ground points). Five directions, the right side is the mirror image. About 220 MB: copy to `dist/hero`.
+  The final paintings are `tools/townspeople/painted/field_<view><model>.png` (back in `build/folk/foe` they are `<view><model>_e.png`).
+- Drawn by `placeFoe()` in `src/qfg5_2d.cpp`, loaded by `fieldArt()` in `src/painted.cpp`; F12 gives the 3D model back. Test command `foe <model>` shows every room monster as that one, 0 = themselves.
+- **Who falls becomes another model, 136 (DEAD1)**, one lying pose, which can be searched. It has its own paintings (denoise 0.44).
+- 76 is a centaur, 79 has a fish's tail, 83 no legs: say so in `WHO`, or the painter makes trousers. From behind say no face (`NOT`). Shield emblems of 85 are the model's own.
+- **The last six** (77 hydra, 95 demon, 96 bat, 97 horned brute, 100 and 114 dragons) are painted by klein: `mk.sh`, `mon_in.py` (the model's colours back by 0.6), then `field.py frames` as for the others. Their animations have no
+  telling names: `ONLY` in `field.py` says which are drawn and which borrow another's pictures (12 at most), `anims.py` shows them all. 95 to 97 also have battle pictures; the hydra and the dragons are fought in the room.
+  Demon and bats live in room 730. Not more than two `field.py frames` at once beside ComfyUI: 4.4 GB of memory each for a dragon.
+
+# Going through the rooms
+
+`python tests/rooms.py [-old] room[:entrance]..` visits rooms in a hidden game and says what the log had to say. The crashes of rooms 420 and 460 were the test jump's: it left the number of the room's picture (engine + 0xD4) from the
+room before. `room` sets it now. 420 straight after 415 still crashes, but there is no such door: from 410 and 220 it is fine. 598, 629 and 631 do not exist.

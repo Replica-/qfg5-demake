@@ -281,24 +281,19 @@ static bool openGame(Game& g, const char* folder) {
 }
 
 // The hero has the same poses in QFG3 and QFG4, but QFG4 left him fewer colours, and its brown waistcoat became pink.
-// So he is QFG3's wherever that game has the pose, in the blue trousers of QFG4 instead of green ones; and the poses that
-// only QFG4 has get QFG3's brown back.
-static bool heroOfQfg3(int number) {
-    static const int views[] = {0, 1, 2, 4, 5, 6, 7, 11, 14, 15, 20, 31, 33, 35, 38, 40, 43, 140, 385};
-    return (number >= 23 && number <= 28) || std::find(std::begin(views), std::end(views), number) != std::end(views);
-}
-
+// So he is QFG3's wherever that game has the pose, with its green trousers (the user's choice); and the poses that only QFG4
+// has get QFG3's brown and green.
 static bool heroOfQfg4(int number) {
     static const int views[] = {5, 16, 17, 22, 47, 48, 49, 53, 54, 56};
     return std::find(std::begin(views), std::end(views), number) != std::end(views);
 }
 
-static void blueTrousers(View& v) {
+static void greenTrousers(View& v) {  // QFG4's four blues in the green of QFG3
     for (int i = 0; i < 256; i++) {
         u8* c = v.pal[i];
-        if (c[1] < c[0] || c[0] * 5 <= c[2] * 6) continue;  // not green
-        int g = c[1] * 21 / 20;
-        c[0] = (u8)(g * 19 / 25), c[1] = (u8)min(g, 255), c[2] = (u8)min(g * 27 / 25, 255);
+        const int g = c[1] * 100;
+        if (c[0] * 100 < g * 72 / 100 || c[0] * 100 > g * 83 / 100 || c[2] * 100 < g * 103 / 100 || c[2] * 100 > g * 114 / 100) continue;
+        c[0] = (u8)(c[1] * 9 / 10), c[2] = (u8)(c[1] / 3), c[1] = (u8)(c[1] * 19 / 20);
     }
 }
 
@@ -324,8 +319,7 @@ static const View* getView(Game& g, int number) {
     std::unique_ptr<View>& v = g.views[number];
     try {
         v = parse(g, read(g, VIEW, number));
-        if ((&g == &g3 || &g == &g3people) && heroOfQfg3(number)) blueTrousers(*v);
-        if (&g == &g4 && heroOfQfg4(number)) brownWaistcoat(*v);
+        if (&g == &g4 && heroOfQfg4(number)) brownWaistcoat(*v), greenTrousers(*v);
         if (&g == &g3 && number == 43)  // dying on the battle screen, whose floor is black as his boots are
             for (u8* c : v->pal)
                 if (max(c[0], max(c[1], c[2])) < 48) c[0] = (u8)(38 + c[0] / 3), c[1] = (u8)(38 + c[1] / 3), c[2] = (u8)(44 + c[2] / 3);
@@ -501,7 +495,7 @@ const View* cleanView(int game, int number) {
 // They will lie with the top to the right, so the head is replaced by one seen from the side which is upright then.
 const View* swimView(double tilt) {
     static std::map<int, std::unique_ptr<View>> all;  // by tilt, in hundredths, painted or not
-    int key = (int)(tilt * 100 + 0.5) * 2 + hdSprites;
+    int key = (int)(tilt * 100 + 0.5) * 2 + heroPainted();
     bool tried = all.count(key) != 0;
     std::unique_ptr<View>& made = all[key];
     enum { FROM = 2, FIRST = 1, LAST = 5, W = 80, H = 82, ABOVE = 16, HEAD = 7, BACK = 2 };  // ABOVE: room above the head for the arms

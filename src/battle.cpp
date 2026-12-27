@@ -100,6 +100,7 @@ static const Moves g_moves[] = {
     {87, 5, {4, 6, -1, -1}, 3, -1, 1, 0},    {88, 5, {4, 6, -1, -1}, 3, -1, 1, 0},    {89, 7, {10, 11, -1, -1}, 6, 0, 4, 3},
     {90, 7, {10, 11, -1, -1}, 6, 0, 4, 3},   {91, 7, {10, 11, -1, -1}, 6, 0, 4, 3},   {92, 7, {10, 11, -1, -1}, 6, 0, 4, 3},
     {93, 7, {10, 11, -1, -1}, 6, 0, 4, 3},   {94, 7, {10, 11, -1, -1}, 6, 0, 4, 3},   {102, 6, {0, 7, -1, -1}, 5, 3, 2, 1},
+    {95, 2, {4, 3, -1, -1}, 11, 7, 8, 0},    {96, 0, {2, 1, -1, -1}, 7, -1, 5, 0},     {97, 9, {6, 7, 8, -1}, 5, 3, 1, 10},
     {0, -1, {-1, -1, -1, -1}, -1, -1, -1, -1},  // anything else keeps the pose it had and lunges
 };
 
@@ -193,6 +194,7 @@ struct Foe {
     RECT wasRect;            // where it was drawn there
     double range;            // an archer walks up to here and shoots
     bool away;               // there is no way to it, so it shoots from the background
+    double unit;             // painted: of the screen's pixels to one of its picture's, at distance 1 (0 = not painted)
     DWORD joins;             // has not noticed the fight before this
     double nearness, size;   // 0 = at its place, 1 = right in front of the hero; height at its place
     DWORD since, next;       // start of the present action, time of the next attack
@@ -233,7 +235,8 @@ static void blit(int view, int loop, int n, double x, double y, double scale = 1
         RECT r = {max(-sideWidth(), (int)floor(left - mx)), max(0, (int)floor(top - my)),
                   min(W + sideWidth(), (int)(left + c->w * sx + mx) + 1), min((int)H, (int)(top + c->h * sy + my) + 1)};
         qfg4::Painting p(*c, mirror, left, top, sx, sy);
-        if ((view >= 23 && view <= 28) || (view >= ARMED && qfg4::hdSprites)) p.fade = 9;  // these are cut off at the thighs
+        if (grey) p.light = 0.5;
+        if ((view >= 23 && view <= 28) || (view >= ARMED && qfg4::heroPainted())) p.fade = 9;  // these are cut off at the thighs
         qfg4::draw(p, g_px, g_w, r, sideWidth(), 0);
         return;
     }
@@ -956,7 +959,23 @@ struct Battle {
         if (f.act == DODGE && anim < 0) x += 30 * sin(min(1.0, a / 0.45) * 3.14159);
         if (f.act == HURT && anim < 0) y -= 12 * sin(min(1.0, a / 0.45) * 3.14159);
         if (anim < 0) anim = f.moves->ready;
-        if (!drawModel(f, x, y, d, anim, t, true)) return;
+        // A painted monster: the engine only says where it would have been, the picture of that frame goes there.
+        const qfg4::FoeArt* art = qfg4::hdSprites && f.unit > 0 ? qfg4::foeArt(at<int>(f.model, MDL_NUMBER) + f.archer * 1000) : 0;
+        const qfg4::Cel* pic = 0;
+        if (art && anim < (int)art->view->loops.size() && !art->view->loops[anim].cels.empty()) {
+            const auto& cels = art->view->loops[anim].cels;
+            pic = &cels[max(0, min((int)cels.size() - 1, (int)(t * cels.size())))];
+        }
+        if (!drawModel(f, x, y, d, anim, t, !pic)) return;
+        if (pic) {
+            const int i = (pic->art >> 6 & 63) * 64 + (pic->art & 63);
+            const double k = f.unit / d, sx = 8 * k, sy = 9.6 * k;  // k: of the screen's pixels to one of the picture's
+            const double left = x - art->at[i * 2] * k + qfg4::MARGIN * sx, top = y - art->at[i * 2 + 1] * k + qfg4::MARGIN * sy;
+            RECT r = {max(-sideWidth(), (int)floor(left - qfg4::MARGIN * sx)), max(0, (int)floor(top - qfg4::MARGIN * sy)),
+                      min(W + sideWidth(), (int)(left + (pic->w + qfg4::MARGIN) * sx) + 1), min((int)H, (int)(top + (pic->h + qfg4::MARGIN) * sy) + 1)};
+            qfg4::Painting p(*pic, false, left, top, sx, sy);
+            qfg4::draw(p, g_px, g_w, r, sideWidth(), 0);
+        }
         if (f.hitAt && f.act < DYING && now - f.hitAt < 300) stand(553, 2 + (now & 1), min(3, (int)((now - f.hitAt) * 0.014)), (f.box.left + f.box.right) / 4.0, (f.box.top * 2 + f.box.bottom) / 7.2, 1.5);
         if (foes.size() > 1 && f.act < DYING) {
             int cx = (f.box.left + f.box.right) / 2, top = max(4, (int)f.box.top - 12);
@@ -1209,6 +1228,10 @@ static void placeFoes(Battle& b) {
             f.dist = max(8.0, min(400.0, f.dist * h / want));
         }
         f.lift = ground - f.y;
+        f.unit = 0;
+        const qfg4::FoeArt* art = qfg4::foeArt(at<int>(f.model, MDL_NUMBER) + f.archer * 1000);  // the archer has paintings of his own, 1000 higher
+        if (art && drawModel(f, f.x, f.y, f.dist, f.moves->ready, 0, false)) f.unit = (f.box.bottom - f.box.top) * f.dist / art->ready;
+        if (cfg.trace) logf("battle: model %d painted %d, unit %.3f", at<int>(f.model, MDL_NUMBER), art != 0, f.unit);
     }
 }
 
@@ -1243,7 +1266,7 @@ static void drawWeapon() {
     logf("battle: weapon %d drawn", best ? at<int>(best, 0x14) : 0);
 }
 
-static bool showsPart(void* skel, int part) {
+bool showsPart(void* skel, int part) {
     for (void* n = at<void*>(skel, 0x6C); n; n = at<void*>(n, 8))
         if (at<int>(at<void*>(n, 0x70), 0x10) == part) return at<int>(n, 0x80) > 0;
     return false;
