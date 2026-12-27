@@ -6,6 +6,9 @@ fights battles on a separate screen with the battle art from your own copy of Qu
 No game folder is modified: the launcher loads `qfg5_2d.dll` into the running game, and the art is
 read straight from the `RESOURCE.MAP` and `RESOURCE.000` of QFG3 and QFG4.
 
+The art is not included: no pictures from the games, and none of the repainted ones described below (`art`, `dist\hero`, `dist\backgrounds` and so on).
+You need your own copies of the games.
+
 ## Play
 
 Run `dist\qfg5-2d.exe`. **F11** switches between the QFG4 sprites and the original 3D, **F12** between

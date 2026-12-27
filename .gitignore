@@ -9,3 +9,11 @@ __pycache__/
 /samples/
 /screenshots/
 /save-backup/
+
+# no art in this repository
+/art/
+/docs/
+*.png
+*.jpg
+*.gif
+*.bmp
